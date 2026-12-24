@@ -1,38 +1,35 @@
 package com.moneytracker.app.ui.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,257 +39,300 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import java.text.NumberFormat
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
+import com.moneytracker.app.ui.theme.money
 
-/** 列表底部保留空間，避免最後一筆資料被浮動按鈕/導覽列蓋住。 */
-val ListBottomPadding = 96.dp
+val ScreenPadding = 20.dp
 
-fun formatMoney(value: Long): String =
-    "NT$ " + NumberFormat.getNumberInstance(Locale.US).format(value)
-
+/** 頁面標題。主要操作放在標題右側，不用浮動按鈕，所以不會蓋到清單內容。 */
 @Composable
-fun ConfirmDialog(
-    title: String,
-    message: String,
-    confirmText: String = "確定",
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(message) },
-        confirmButton = {
-            Button(onClick = {
-                onConfirm()
-                onDismiss()
-            }) { Text(confirmText) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
-    )
-}
-
-@Composable
-fun EmptyState(text: String, modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+fun ScreenHeader(title: String, actionText: String? = null, onAction: () -> Unit = {}) {
     Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenPadding).padding(top = 16.dp, bottom = 12.dp).heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        if (action != null) action()
-    }
-}
-
-/** 唯讀日期欄位，點右側日曆圖示選擇日期；一律使用手機本地時區。 */
-@Composable
-fun DatePickerField(
-    label: String,
-    millis: Long?,
-    placeholder: String,
-    onPick: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-    onClear: (() -> Unit)? = null
-) {
-    val context = LocalContext.current
-    val formatter = remember { SimpleDateFormat("yyyy/MM/dd", Locale.TAIWAN) }
-
-    fun showPicker() {
-        val cal = Calendar.getInstance()
-        if (millis != null) cal.timeInMillis = millis
-        android.app.DatePickerDialog(
-            context,
-            { _, year, month, day ->
-                val picked = Calendar.getInstance()
-                picked.set(year, month, day, 12, 0, 0)
-                picked.set(Calendar.MILLISECOND, 0)
-                onPick(picked.timeInMillis)
-            },
-            cal.get(Calendar.YEAR),
-            cal.get(Calendar.MONTH),
-            cal.get(Calendar.DAY_OF_MONTH)
-        ).show()
-    }
-
-    OutlinedTextField(
-        value = millis?.let { formatter.format(Date(it)) } ?: "",
-        onValueChange = {},
-        readOnly = true,
-        singleLine = true,
-        label = { Text(label) },
-        placeholder = { Text(placeholder) },
-        modifier = modifier.fillMaxWidth(),
-        trailingIcon = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (millis != null && onClear != null) {
-                    IconButton(onClick = onClear) { Icon(Icons.Default.Clear, contentDescription = "清除") }
-                }
-                IconButton(onClick = { showPicker() }) {
-                    Icon(Icons.Default.DateRange, contentDescription = "選擇日期")
-                }
+        Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f), maxLines = 1)
+        if (actionText != null) {
+            Button(
+                onClick = onAction,
+                shape = CircleShape,
+                contentPadding = PaddingValues(start = 14.dp, end = 18.dp),
+                modifier = Modifier.heightIn(min = 44.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.money.accent,
+                    contentColor = MaterialTheme.money.onAccent
+                )
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(actionText, maxLines = 1)
             }
         }
-    )
+    }
 }
 
-/** 唯讀下拉選單；可選擇在清單最後附加一個動作項目 (例如「＋ 新增對象」)。 */
-@OptIn(ExperimentalMaterial3Api::class)
+/** 子頁面標題列。 */
 @Composable
-fun <T> DropdownField(
-    label: String,
-    selectedText: String,
-    items: List<T>,
-    itemText: (T) -> String,
-    onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-    isError: Boolean = false,
-    extraLabel: String? = null,
-    onExtra: (() -> Unit)? = null
-) {
-    var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = !expanded },
-        modifier = modifier.fillMaxWidth()
+fun BackHeader(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        OutlinedTextField(
-            value = selectedText,
-            onValueChange = {},
-            readOnly = true,
-            singleLine = true,
-            isError = isError,
-            label = { Text(label) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier.menuAnchor().fillMaxWidth()
-        )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            items.forEach { item ->
-                DropdownMenuItem(
-                    text = { Text(itemText(item)) },
-                    onClick = {
-                        onSelect(item)
-                        expanded = false
-                    }
-                )
-            }
-            if (extraLabel != null && onExtra != null) {
-                DropdownMenuItem(
-                    text = { Text(extraLabel, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) },
-                    onClick = {
-                        expanded = false
-                        onExtra()
-                    }
-                )
-            }
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回") }
+        Spacer(Modifier.width(4.dp))
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        actions()
+    }
+}
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier, actionText: String? = null, onAction: () -> Unit = {}) {
+    Row(
+        modifier = modifier.fillMaxWidth().heightIn(min = 40.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        if (actionText != null) {
+            Text(
+                actionText,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onAction).padding(horizontal = 10.dp, vertical = 8.dp)
+            )
         }
     }
 }
 
-
-/** 全 App 統一的卡片：無陰影、細邊框，深淺色都清楚。 */
+/** 同類資料放在同一塊底色裡，列與列之間只用細線分隔。 */
 @Composable
-fun AppCard(
+fun Group(
     modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.surface,
     onClick: (() -> Unit)? = null,
-    containerColor: Color = MaterialTheme.colorScheme.surface,
-    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
     content: @Composable () -> Unit
 ) {
-    val base = if (onClick != null) modifier.fillMaxWidth().clickable { onClick() } else modifier.fillMaxWidth()
-    Card(
-        modifier = base,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(1.dp, borderColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        content()
+    val shape = MaterialTheme.shapes.large
+    if (onClick != null) {
+        Surface(onClick = onClick, modifier = modifier, shape = shape, color = color) { Column { content() } }
+    } else {
+        Surface(modifier = modifier, shape = shape, color = color) { Column { content() } }
     }
 }
 
-/** 頁面標題列：標題靠左、右側可放操作。所有頁面共用，確保位置與字級一致。 */
 @Composable
-fun ScreenHeader(title: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
-    Row(
-        modifier = modifier.fillMaxWidth().padding(vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
-        if (action != null) action()
-    }
+fun RowDivider(start: Int = 70) {
+    HorizontalDivider(Modifier.padding(start = start.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }
 
-/** 上小標籤、下大數字，欄位對齊用。 */
+/** 標準清單列：左圖示、中間標題與說明、右側數值。數值永遠完整顯示，過長時縮短標題。 */
 @Composable
-fun LabeledValue(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    valueColor: Color = MaterialTheme.colorScheme.onSurface,
-    align: TextAlign = TextAlign.Start,
-    valueStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium
-) {
-    val horizontal = when (align) {
-        TextAlign.End -> Alignment.End
-        TextAlign.Center -> Alignment.CenterHorizontally
-        else -> Alignment.Start
-    }
-    Column(modifier = modifier, horizontalAlignment = horizontal) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = align, maxLines = 1)
-        Text(value, style = valueStyle, color = valueColor, textAlign = align, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** 圓形圖示底。 */
-@Composable
-fun IconBadge(icon: ImageVector, tint: Color, modifier: Modifier = Modifier) {
-    Surface(modifier = modifier.size(40.dp), shape = CircleShape, color = tint.copy(alpha = 0.14f)) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-        }
-    }
-}
-
-/** 交易/明細列：左圖示、中標題+副標、右金額。首頁與記帳頁共用。 */
-@Composable
-fun TransactionRow(
-    icon: ImageVector,
+fun ListRow(
     title: String,
-    subtitle: String,
-    amountText: String,
-    amountColor: Color,
     modifier: Modifier = Modifier,
-    trailing: (@Composable () -> Unit)? = null
+    subtitle: String? = null,
+    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    leading: (@Composable () -> Unit)? = null,
+    value: String? = null,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    valueCaption: String? = null,
+    onClick: (() -> Unit)? = null
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(start = 12.dp, end = if (trailing != null) 4.dp else 12.dp, top = 10.dp, bottom = 10.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconBadge(icon = icon, tint = amountColor)
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle.isNotBlank()) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(14.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = subtitleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(amountText, style = MaterialTheme.typography.titleSmall, color = amountColor, maxLines = 1)
-        if (trailing != null) trailing()
+        if (value != null) {
+            Spacer(Modifier.width(12.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(value, style = MaterialTheme.typography.titleMedium, color = valueColor, maxLines = 1)
+                if (valueCaption != null) {
+                    Text(valueCaption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+            }
+        }
     }
 }
+
+/** 左標籤、右內容的資訊列，用於明細頁。 */
+@Composable
+fun FactRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
+        Spacer(Modifier.width(20.dp))
+        Text(value, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, modifier = Modifier.weight(1f).alignByBaseline())
+    }
+}
+
+@Composable
+fun IconTile(icon: ImageVector, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurface) {
+    Box(
+        modifier.size(40.dp).background(MaterialTheme.money.raised, RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp)) }
+}
+
+/** 對象頭像：取名字第一個字。 */
+@Composable
+fun Avatar(name: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            name.trim().take(1).ifEmpty { "?" },
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer
+        )
+    }
+}
+
+/** 單行文字，放不下時自動縮小字級而不是截斷；金額必須完整可讀。 */
+@Composable
+fun FitText(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
+    var scale by remember(text, style) { mutableStateOf(1f) }
+    var ready by remember(text, style) { mutableStateOf(false) }
+    Text(
+        text,
+        modifier = modifier.drawWithContent { if (ready) drawContent() },
+        style = style.copy(fontSize = style.fontSize * scale),
+        color = color,
+        maxLines = 1,
+        softWrap = false,
+        onTextLayout = { if (it.didOverflowWidth && scale > 0.4f) scale *= 0.92f else ready = true }
+    )
+}
+
+/** 頁面主角的大數字。 */
+@Composable
+fun HeroAmount(value: Long, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface) {
+    FitText(formatMoney(value), MaterialTheme.typography.displaySmall, modifier, color)
+}
+
+/** 小標籤＋數值。 */
+@Composable
+fun Stat(label: String, value: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface, labelColor: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Column(modifier) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = labelColor, maxLines = 1)
+        Spacer(Modifier.height(2.dp))
+        FitText(value, MaterialTheme.typography.titleLarge, color = color)
+    }
+}
+
+/** 等寬分段切換，取代分頁籤與一排小標籤。 */
+@Composable
+fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().background(MaterialTheme.money.raised, RoundedCornerShape(14.dp)).padding(4.dp)) {
+        options.forEach { (value, label) ->
+            val isSelected = value == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent)
+                    .selectable(selected = isSelected, role = Role.Tab) { onSelect(value) }
+                    .heightIn(min = 40.dp)
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ProgressBar(fraction: Float, modifier: Modifier = Modifier, color: Color = MaterialTheme.money.bar, height: Int = 6, track: Color = MaterialTheme.money.raised) {
+    Box(modifier.fillMaxWidth().height(height.dp).clip(CircleShape).background(track)) {
+        if (fraction > 0f) Box(Modifier.fillMaxWidth(fraction.coerceIn(0.01f, 1f)).fillMaxHeight().clip(CircleShape).background(color))
+    }
+}
+
+@Composable
+fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = MaterialTheme.shapes.medium,
+        modifier = modifier.heightIn(min = 52.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.money.accent, contentColor = MaterialTheme.money.onAccent)
+    ) { Text(text, textAlign = TextAlign.Center) }
+}
+
+@Composable
+fun SecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = MaterialTheme.shapes.medium,
+        modifier = modifier.heightIn(min = 52.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.money.raised, contentColor = contentColor)
+    ) { Text(text, textAlign = TextAlign.Center) }
+}
+
+@Composable
+fun EmptyState(icon: ImageVector, title: String, hint: String? = null, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(vertical = 44.dp, horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        IconTile(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(14.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        if (hint != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+fun ConfirmDialog(title: String, message: String, confirmText: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        text = { Text(message, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            TextButton(onClick = { onDismiss(); onConfirm() }) { Text(confirmText, color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消", color = MaterialTheme.colorScheme.onSurface) }
+        }
+    )
+}
+
+@Composable
+fun ColumnGap(height: Int) = Spacer(Modifier.height(height.dp))
+
+val ListSpacing = Arrangement.spacedBy(12.dp)

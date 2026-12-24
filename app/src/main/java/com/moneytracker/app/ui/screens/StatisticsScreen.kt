@@ -1,6 +1,5 @@
 package com.moneytracker.app.ui.screens
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,18 +7,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,161 +34,94 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.moneytracker.app.data.model.TransactionType
-import com.moneytracker.app.ui.components.AppCard
+import com.moneytracker.app.ui.components.ColumnGap
 import com.moneytracker.app.ui.components.EmptyState
-import com.moneytracker.app.ui.components.ListBottomPadding
+import com.moneytracker.app.ui.components.FitText
+import com.moneytracker.app.ui.components.Group
+import com.moneytracker.app.ui.components.HeroAmount
+import com.moneytracker.app.ui.components.IconTile
+import com.moneytracker.app.ui.components.ProgressBar
 import com.moneytracker.app.ui.components.ScreenHeader
+import com.moneytracker.app.ui.components.ScreenPadding
 import com.moneytracker.app.ui.components.SectionTitle
+import com.moneytracker.app.ui.components.Segmented
+import com.moneytracker.app.ui.components.categoryIcon
 import com.moneytracker.app.ui.components.formatMoney
+import com.moneytracker.app.ui.components.toLocalDate
+import com.moneytracker.app.ui.theme.money
 import com.moneytracker.app.ui.viewmodel.MainViewModel
-import java.util.Calendar
+import java.time.YearMonth
+import kotlin.math.roundToInt
 
-private val ChartColors = listOf(
-    Color(0xFF0B7A55), Color(0xFF3B82F6), Color(0xFFF59E0B), Color(0xFFEF4444),
-    Color(0xFF8B5CF6), Color(0xFF14B8A6), Color(0xFFEC4899), Color(0xFF78909C)
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatisticsScreen(viewModel: MainViewModel) {
-    var monthOnly by remember { mutableStateOf(true) }
     val transactions by viewModel.transactions.collectAsState()
     val categories by viewModel.categories.collectAsState()
+    val thisMonth = remember { YearMonth.now() }
+    var month by remember { mutableStateOf(thisMonth) }
+    var type by remember { mutableStateOf(TransactionType.EXPENSE) }
 
-    val monthStart = remember {
-        Calendar.getInstance().apply {
-            set(Calendar.DAY_OF_MONTH, 1)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
+    // 借貸本金與還款不是真實收支，不列入統計
+    val real = remember(transactions) { transactions.filter { it.loanId == null && it.repaymentId == null } }
+    val totals = remember(real, type) {
+        real.filter { it.type == type }.groupBy { YearMonth.from(it.dateMillis.toLocalDate()) }.mapValues { (_, l) -> l.sumOf { it.amount } }
     }
-
-    // 排除借貸金流，只算真實收支
-    val real = transactions.filter {
-        it.loanId == null && it.repaymentId == null && (!monthOnly || it.dateMillis >= monthStart)
+    val inMonth = real.filter { YearMonth.from(it.dateMillis.toLocalDate()) == month }
+    val total = totals[month] ?: 0L
+    val net = inMonth.sumOf {
+        when (it.type) {
+            TransactionType.INCOME -> it.amount
+            TransactionType.EXPENSE -> -it.amount
+            TransactionType.TRANSFER -> 0L
+        }
     }
-    val expenseTx = real.filter { it.type == TransactionType.EXPENSE }
-    val totalExpense = expenseTx.sumOf { it.amount }
-    val totalIncome = real.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
-
-    val byCategory = expenseTx.groupBy { it.categoryId }
-        .map { (catId, list) -> (categories.find { it.id == catId }?.name ?: "未分類") to list.sumOf { it.amount } }
+    val byCategory = inMonth.filter { it.type == type }.groupBy { it.categoryId }
+        .map { (id, list) -> (categories.find { it.id == id }?.name ?: "未分類") to list.sumOf { it.amount } }
         .sortedByDescending { it.second }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = ListBottomPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item { ScreenHeader("統計") }
-
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = monthOnly, onClick = { monthOnly = true }, label = { Text("本月") })
-                FilterChip(selected = !monthOnly, onClick = { monthOnly = false }, label = { Text("全部期間") })
-            }
-        }
-
-        // 收入 vs 支出
-        item {
-            AppCard {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("收入與支出", style = MaterialTheme.typography.titleMedium)
-                    val maxVal = maxOf(totalIncome, totalExpense, 1L).toFloat()
-                    BarRow("收入", totalIncome, totalIncome / maxVal, MaterialTheme.colorScheme.primary)
-                    BarRow("支出", totalExpense, totalExpense / maxVal, MaterialTheme.colorScheme.error)
-                }
-            }
-        }
-
-        // 支出分類
-        item { SectionTitle("支出分類") }
-
-        if (totalExpense == 0L) {
-            item { EmptyState("尚無支出資料") }
-        } else {
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("統計")
+        Segmented(
+            listOf(TransactionType.EXPENSE to "支出", TransactionType.INCOME to "收入"), type, { type = it },
+            Modifier.padding(horizontal = ScreenPadding)
+        )
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = 16.dp, bottom = 24.dp)) {
             item {
-                AppCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(20.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val trackColor = MaterialTheme.colorScheme.surfaceVariant
-                        Box(modifier = Modifier.size(180.dp), contentAlignment = Alignment.Center) {
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                val stroke = 28.dp.toPx()
-                                val arcSize = Size(size.width - stroke, size.height - stroke)
-                                val topLeft = Offset(stroke / 2, stroke / 2)
-                                drawArc(
-                                    color = trackColor, startAngle = 0f, sweepAngle = 360f, useCenter = false,
-                                    topLeft = topLeft, size = arcSize, style = Stroke(width = stroke)
-                                )
-                                var start = -90f
-                                byCategory.forEachIndexed { index, pair ->
-                                    val sweep = pair.second.toFloat() / totalExpense.toFloat() * 360f
-                                    drawArc(
-                                        color = ChartColors[index % ChartColors.size],
-                                        startAngle = start,
-                                        sweepAngle = (sweep - 1.5f).coerceAtLeast(0.5f),
-                                        useCenter = false,
-                                        topLeft = topLeft,
-                                        size = arcSize,
-                                        style = Stroke(width = stroke)
-                                    )
-                                    start += sweep
-                                }
+                Group(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${month.year}年${month.monthValue}月", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { month = month.minusMonths(1) }) {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "上個月")
                             }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("總支出", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(formatMoney(totalExpense), style = MaterialTheme.typography.titleSmall)
+                            IconButton(onClick = { month = month.plusMonths(1) }, enabled = month < thisMonth) {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "下個月")
                             }
                         }
+                        HeroAmount(total)
+                        Text(
+                            (if (month == thisMonth) "本月" else "當月") + "結餘 ${formatMoney(net)}",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        ColumnGap(20)
+                        MonthBars(month, thisMonth, totals, type.label) { month = it }
                     }
                 }
             }
-
+            item { SectionTitle("${type.label}分類", Modifier.padding(start = 4.dp, top = 16.dp, bottom = 4.dp)) }
             item {
-                AppCard {
-                    Column {
-                        byCategory.forEachIndexed { index, (name, sum) ->
-                            val percent = sum.toFloat() / totalExpense.toFloat()
-                            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(ChartColors[index % ChartColors.size]))
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(formatMoney(sum), style = MaterialTheme.typography.titleSmall)
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        "${(percent * 100).toInt()}%",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.width(36.dp),
-                                        textAlign = TextAlign.End
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                                ) {
-                                    Box(
-                                        modifier = Modifier.fillMaxWidth(percent.coerceIn(0.02f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp))
-                                            .background(ChartColors[index % ChartColors.size])
-                                    )
-                                }
-                            }
+                Group(Modifier.fillMaxWidth()) {
+                    if (byCategory.isEmpty()) {
+                        EmptyState(Icons.Default.BarChart, "這個月沒有${type.label}")
+                    } else {
+                        Column(Modifier.padding(vertical = 6.dp)) {
+                            byCategory.forEach { (name, sum) -> CategoryBar(name, sum, sum.toFloat() / total, sum.toFloat() / byCategory.first().second) }
                         }
                     }
                 }
@@ -194,22 +130,60 @@ fun StatisticsScreen(viewModel: MainViewModel) {
     }
 }
 
+/** 最近六個月；點長條切換月份，選取的月份用強調色。 */
 @Composable
-private fun BarRow(label: String, amount: Long, fraction: Float, color: Color) {
-    Column {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(formatMoney(amount), style = MaterialTheme.typography.titleSmall, color = color)
+private fun MonthBars(selected: YearMonth, thisMonth: YearMonth, totals: Map<YearMonth, Long>, typeLabel: String, onSelect: (YearMonth) -> Unit) {
+    // 選到更早的月份時，視窗跟著往前移
+    val end = if (selected > thisMonth.minusMonths(6)) thisMonth else selected
+    val months = (5 downTo 0).map { end.minusMonths(it.toLong()) }
+    val max = months.maxOf { totals[it] ?: 0L }.coerceAtLeast(1)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        months.forEach { m ->
+            val value = totals[m] ?: 0L
+            val isSelected = m == selected
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                    .selectable(isSelected) { onSelect(m) }
+                    .semantics { contentDescription = "${m.year}年${m.monthValue}月$typeLabel ${formatMoney(value)}" }
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(Modifier.height(96.dp), contentAlignment = Alignment.BottomCenter) {
+                    Box(
+                        Modifier.width(22.dp)
+                            .fillMaxHeight((value.toFloat() / max).coerceAtLeast(0.02f))
+                            .background(
+                                if (isSelected) MaterialTheme.money.bar else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                                RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)
+                            )
+                    )
+                }
+                ColumnGap(6)
+                FitText(
+                    "${m.monthValue}月", MaterialTheme.typography.labelMedium,
+                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Box(
-            modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            Box(
-                modifier = Modifier.fillMaxWidth(fraction.coerceIn(0.02f, 1f)).height(10.dp).clip(RoundedCornerShape(5.dp))
-                    .background(color)
-            )
+    }
+}
+
+@Composable
+private fun CategoryBar(name: String, sum: Long, share: Float, ofMax: Float) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconTile(categoryIcon(name))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Row {
+                Text(name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).alignByBaseline(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(formatMoney(sum), style = MaterialTheme.typography.titleSmall, maxLines = 1, modifier = Modifier.alignByBaseline())
+                Text(
+                    if (share < 0.01f) "<1%" else "${(share * 100).roundToInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.widthIn(min = 48.dp).alignByBaseline()
+                )
+            }
+            ColumnGap(7)
+            ProgressBar(ofMax)
         }
     }
 }

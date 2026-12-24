@@ -1,31 +1,41 @@
 package com.moneytracker.app.ui.theme
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-// 品牌色：翡翠綠
-val Emerald40 = Color(0xFF0B7A55)
-val Emerald80 = Color(0xFF6FD9AE)
-val EmeraldContainerLight = Color(0xFFD3F3E4)
-val EmeraldContainerDark = Color(0xFF0E5A41)
+val Amber = Color(0xFFF4C152)
+val Ink = Color(0xFF1B1C1E)
 
-// 收入 / 支出語意色
-val ExpenseRed = Color(0xFFC62828)
-val ExpenseRedDark = Color(0xFFFF8A80)
-val IncomeGreen = Emerald40
-val NeutralGray = Color(0xFF6B7772)
+/** Material 色票之外的語意色：收入、支出、品牌強調色。 */
+@Immutable
+data class MoneyColors(
+    val income: Color,
+    val expense: Color,
+    val accent: Color,
+    val onAccent: Color,
+    /** 圖表長條；在卡片底色上對比足夠的琥珀色 */
+    val bar: Color,
+    /** 比卡片再亮/暗一階的底，用於輸入框、圖示底、未選取的選項 */
+    val raised: Color
+)
 
-// 淺色
-val LightBackground = Color(0xFFF3F6F4)
-val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceVariant = Color(0xFFE6EDE9)
-val LightOutline = Color(0xFF7C8883)
-val LightOutlineVariant = Color(0xFFD3DCD7)
-val LightInk = Color(0xFF16201C)
+val LightMoneyColors = MoneyColors(
+    income = Color(0xFF1B7A50),
+    expense = Color(0xFFBF3B2B),
+    accent = Amber,
+    onAccent = Ink,
+    bar = Color(0xFFB97D00),
+    raised = Color(0xFFEFEDE8)
+)
 
-// 深色
-val DarkBackground = Color(0xFF0E1311)
-val DarkSurface = Color(0xFF171E1B)
-val DarkSurfaceVariant = Color(0xFF222B27)
-val DarkOutline = Color(0xFF8B9892)
-val DarkOutlineVariant = Color(0xFF34403B)
-val DarkInk = Color(0xFFE4EBE7)
+val DarkMoneyColors = MoneyColors(
+    income = Color(0xFF6CCF9C),
+    expense = Color(0xFFFF9482),
+    accent = Amber,
+    onAccent = Ink,
+    bar = Color(0xFFD9A32F),
+    raised = Color(0xFF2A2D32)
+)
+
+val LocalMoneyColors = staticCompositionLocalOf { LightMoneyColors }

@@ -7,37 +7,31 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -47,57 +41,72 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
 import com.google.api.services.drive.DriveScopes
+import com.moneytracker.app.data.backup.SecureStorageManager
 import com.moneytracker.app.data.model.AccountType
 import com.moneytracker.app.data.model.TransactionType
+import com.moneytracker.app.ui.components.AmountInput
+import com.moneytracker.app.ui.components.BackHeader
+import com.moneytracker.app.ui.components.ChoiceChips
+import com.moneytracker.app.ui.components.ColumnGap
+import com.moneytracker.app.ui.components.EmptyState
+import com.moneytracker.app.ui.components.FactRow
+import com.moneytracker.app.ui.components.FormPage
+import com.moneytracker.app.ui.components.FormSection
+import com.moneytracker.app.ui.components.FullScreen
+import com.moneytracker.app.ui.components.Group
+import com.moneytracker.app.ui.components.IconTile
+import com.moneytracker.app.ui.components.InputField
+import com.moneytracker.app.ui.components.ListRow
+import com.moneytracker.app.ui.components.PrimaryButton
+import com.moneytracker.app.ui.components.RowDivider
+import com.moneytracker.app.ui.components.ScreenHeader
+import com.moneytracker.app.ui.components.ScreenPadding
+import com.moneytracker.app.ui.components.SecondaryButton
+import com.moneytracker.app.ui.components.SectionTitle
+import com.moneytracker.app.ui.components.Segmented
+import com.moneytracker.app.ui.components.accountIcon
+import com.moneytracker.app.ui.components.categoryIcon
+import com.moneytracker.app.ui.components.formatDateTime
+import com.moneytracker.app.ui.components.formatMoney
+import com.moneytracker.app.ui.theme.money
 import com.moneytracker.app.ui.viewmodel.MainViewModel
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.moneytracker.app.ui.viewmodel.MainViewModel.AccountSaveUiState
+import com.moneytracker.app.ui.viewmodel.MainViewModel.BackupUiState
+import com.moneytracker.app.ui.viewmodel.MainViewModel.CloudBackupListState
+import com.moneytracker.app.ui.viewmodel.MainViewModel.GoogleAuthState
+import com.moneytracker.app.ui.viewmodel.MainViewModel.RestoreUiState
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(viewModel: MainViewModel) {
     val context = LocalContext.current
     val googleAccountEmail by viewModel.googleAccountEmail.collectAsState()
     val googleAuthState by viewModel.googleAuthState.collectAsState()
-    val googleAuthErrorMessage by viewModel.googleAuthErrorMessage.collectAsState()
+    val authError by viewModel.googleAuthErrorMessage.collectAsState()
     val driveAuthIntent by viewModel.driveAuthIntent.collectAsState()
-    val lastBackupTime by viewModel.lastBackupTime.collectAsState()
-    val cloudBackups by viewModel.cloudBackups.collectAsState()
-    val cloudBackupListState by viewModel.cloudBackupListState.collectAsState()
-    val restoreUiState by viewModel.restoreUiState.collectAsState()
-    val backupUiState by viewModel.backupUiState.collectAsState()
-    val accountSaveState by viewModel.accountSaveState.collectAsState()
-    val isOperationInProgress by viewModel.isOperationInProgress.collectAsState()
     val isRestorePending by viewModel.isRestorePending.collectAsState()
+    val accounts by viewModel.accountsWithBalance.collectAsState()
 
-    val accounts by viewModel.accounts.collectAsState()
-    val categories by viewModel.categories.collectAsState()
-
-    var showAccountDialog by remember { mutableStateOf(false) }
-    var showCategoryDialog by remember { mutableStateOf(false) }
-    var showBackupPasswordDialog by remember { mutableStateOf(false) }
-    var showRestoreDialog by remember { mutableStateOf(false) }
-    var restoreTargetFileId by remember { mutableStateOf<String?>(null) }
+    var showAddAccount by remember { mutableStateOf(false) }
+    var showCategories by remember { mutableStateOf(false) }
+    var showBackup by remember { mutableStateOf(false) }
+    var showRestore by remember { mutableStateOf(false) }
     var pendingAuthEmail by remember { mutableStateOf<String?>(null) }
-
-    val dateFormat = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.TAIWAN)
 
     val googleSignInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
         try {
-            val account = task.getResult(com.google.android.gms.common.api.ApiException::class.java)
+            val account = task.getResult(ApiException::class.java)
             val email = account?.email
             val hasDrivePermission = GoogleSignIn.hasPermissions(
                 account,
@@ -113,7 +122,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
             } else {
                 viewModel.onGoogleSignInFailure(null, "未取得 Google 帳號 Email")
             }
-        } catch (e: com.google.android.gms.common.api.ApiException) {
+        } catch (e: ApiException) {
             viewModel.onGoogleSignInFailure(e.statusCode, e.message)
         } catch (e: Exception) {
             viewModel.onGoogleSignInFailure(null, e.message)
@@ -147,7 +156,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
     }
 
     fun launchGoogleSignIn() {
-        if (googleAuthState == MainViewModel.GoogleAuthState.LOGGING_IN) return
+        if (googleAuthState == GoogleAuthState.LOGGING_IN) return
         viewModel.startGoogleSignIn()
 
         val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
@@ -158,690 +167,389 @@ fun SettingsScreen(viewModel: MainViewModel) {
         googleSignInLauncher.launch(client.signInIntent)
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            start = 16.dp, end = 16.dp, top = 0.dp, bottom = com.moneytracker.app.ui.components.ListBottomPadding
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item { com.moneytracker.app.ui.components.ScreenHeader("設定") }
-
-        // 重裝/切換帳號 待還原提示卡片
-        if (isRestorePending && !googleAccountEmail.isNullOrBlank()) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    shape = RoundedCornerShape(16.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text("尚未完成雲端資料還原選擇", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            "檢測到此 Google 帳號 ($googleAccountEmail) 在此裝置尚未選擇是否還原既有備份。在您完成選擇前，已自動暫停上傳自動備份，防止預設初始資料覆蓋雲端歷史備份。",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = {
-                                    viewModel.resetRestoreUiState()
-                                    viewModel.fetchCloudBackups()
-                                    showRestoreDialog = true
-                                },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                            ) {
-                                Text("還原既有資料")
-                            }
-
-                            Button(
-                                onClick = { viewModel.dismissRestorePendingAndStartFresh() },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray)
-                            ) {
-                                Text("以目前資料開始")
-                            }
-                        }
-                    }
-                }
-            }
+    fun signIn() {
+        val intent = driveAuthIntent
+        when {
+            googleAuthState == GoogleAuthState.NEEDS_AUTH && intent != null -> driveAuthLauncher.launch(intent)
+            // 先登出，下次登入才會重新詢問並補足 Drive 權限
+            googleAuthState == GoogleAuthState.NEEDS_AUTH ->
+                GoogleSignIn.getClient(context, GoogleSignInOptions.DEFAULT_SIGN_IN).signOut().addOnCompleteListener { launchGoogleSignIn() }
+            else -> launchGoogleSignIn()
         }
+    }
 
-        // Google 雲端備份狀態卡片
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Cloud, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Google Drive 備份", style = MaterialTheme.typography.titleMedium)
-                    }
+    fun openRestore() {
+        viewModel.resetRestoreUiState()
+        viewModel.fetchCloudBackups()
+        showRestore = true
+    }
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                        Button(
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = {
-                                if (googleAuthState == MainViewModel.GoogleAuthState.NEEDS_AUTH && driveAuthIntent != null) {
-                                    driveAuthLauncher.launch(driveAuthIntent!!)
-                                } else if (googleAccountEmail.isNullOrBlank() || googleAuthState == MainViewModel.GoogleAuthState.NEEDS_AUTH) {
-                                    if (googleAuthState == MainViewModel.GoogleAuthState.NEEDS_AUTH) {
-                                        // 強制登出以確保下次 launchGoogleSignIn() 能完整走一遍驗證流程並補足 scopes
-                                        val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).build()
-                                        GoogleSignIn.getClient(context, gso).signOut().addOnCompleteListener {
-                                            launchGoogleSignIn()
-                                        }
-                                    } else {
-                                        launchGoogleSignIn()
-                                    }
-                                } else {
-                                    val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).build()
-                                    GoogleSignIn.getClient(context, gso).signOut()
-                                    viewModel.signOutGoogleAccount()
-                                }
-                            },
-                            enabled = googleAuthState != MainViewModel.GoogleAuthState.LOGGING_IN,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (googleAccountEmail.isNullOrBlank() || googleAuthState == MainViewModel.GoogleAuthState.NEEDS_AUTH) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        ) {
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("設定")
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, bottom = 24.dp)) {
+            if (isRestorePending && !googleAccountEmail.isNullOrBlank()) {
+                item {
+                    Group(Modifier.fillMaxWidth().padding(bottom = 12.dp), color = MaterialTheme.colorScheme.errorContainer) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("要還原雲端備份嗎？", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                            ColumnGap(4)
                             Text(
-                                when (googleAuthState) {
-                                    MainViewModel.GoogleAuthState.LOGGING_IN -> "登入中..."
-                                    MainViewModel.GoogleAuthState.NEEDS_AUTH -> "重新授權"
-                                    MainViewModel.GoogleAuthState.LOGGED_IN -> "切換/登出"
-                                    else -> "登入 Google"
-                                }
+                                "這支手機第一次連結此帳號。選擇之前會暫停自動備份，避免蓋掉雲端的舊資料。",
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer
                             )
-                        }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text("連結帳號: ${googleAccountEmail ?: "未連結 (請登入以啟動自動雲端備份)"}", fontSize = 13.sp)
-
-                    val timeStr = if (lastBackupTime != null) dateFormat.format(Date(lastBackupTime!!)) else "尚無備份"
-                    Text("上次成功備份時間: $timeStr", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-                    if (googleAuthState == MainViewModel.GoogleAuthState.NEEDS_AUTH) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "授權已過期或被撤銷，請點擊上方「重新授權」",
-                            color = MaterialTheme.colorScheme.error,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    if (!googleAuthErrorMessage.isNullOrBlank() && googleAuthState != MainViewModel.GoogleAuthState.NEEDS_AUTH) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = googleAuthErrorMessage!!,
-                            color = MaterialTheme.colorScheme.error,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    when (val bState = backupUiState) {
-                        is MainViewModel.BackupUiState.BackingUp -> {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("正在建立交易快照並上傳備份至 Google Drive...", fontSize = 12.sp)
-                            }
-                        }
-                        is MainViewModel.BackupUiState.Success -> {
-                            val details = bState.details
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9)),
-                                shape = RoundedCornerShape(8.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                            ) {
-                                Column(modifier = Modifier.padding(8.dp)) {
-                                    Text("最近一次備份成功！", color = Color(0xFF2E7D32), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                    Text("時間: ${dateFormat.format(Date(details.backupTime))}", fontSize = 11.sp)
-                                    Text("帳戶筆數: ${details.accountCount} 筆 | 交易筆數: ${details.transactionCount} 筆", fontSize = 11.sp)
-                                    Text("備份識別 ID: ${details.driveFileId}", fontSize = 11.sp, color = Color.DarkGray)
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Button(
-                                        onClick = {
-                                            viewModel.resetRestoreUiState()
-                                            viewModel.fetchCloudBackups()
-                                            restoreTargetFileId = details.driveFileId
-                                            showRestoreDialog = true
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
-                                        modifier = Modifier.height(32.dp)
-                                    ) {
-                                        Text("還原此備份", fontSize = 11.sp)
-                                    }
-                                }
-                            }
-                        }
-                        is MainViewModel.BackupUiState.Error -> {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text("備份失敗: ${bState.message}", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                        }
-                        else -> {}
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = { showBackupPasswordDialog = true },
-                            modifier = Modifier.weight(1f),
-                            enabled = !googleAccountEmail.isNullOrBlank() && !isOperationInProgress
-                        ) {
-                            Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("立即備份")
-                        }
-
-                        Button(
-                            onClick = {
-                                viewModel.resetRestoreUiState()
-                                viewModel.fetchCloudBackups()
-                                restoreTargetFileId = null
-                                showRestoreDialog = true
-                            },
-                            modifier = Modifier.weight(1f),
-                            enabled = !googleAccountEmail.isNullOrBlank() && !isOperationInProgress
-                        ) {
-                            Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("雲端還原")
+                            ColumnGap(14)
+                            PrimaryButton("還原雲端備份", ::openRestore, Modifier.fillMaxWidth())
+                            ColumnGap(8)
+                            SecondaryButton("用手機目前的資料", viewModel::dismissRestorePendingAndStartFresh, Modifier.fillMaxWidth())
                         }
                     }
                 }
             }
-        }
 
-        // 帳戶管理
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("帳戶管理", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                IconButton(onClick = {
+            item {
+                BackupCard(
+                    viewModel, googleAccountEmail, googleAuthState, authError,
+                    onSignIn = ::signIn,
+                    onSignOut = {
+                        GoogleSignIn.getClient(context, GoogleSignInOptions.DEFAULT_SIGN_IN).signOut()
+                        viewModel.signOutGoogleAccount()
+                    },
+                    onBackup = { showBackup = true },
+                    onRestore = ::openRestore
+                )
+            }
+
+            item {
+                SectionTitle("帳戶", Modifier.padding(start = 4.dp, top = 16.dp, bottom = 4.dp), actionText = "＋ 新增") {
                     viewModel.resetAccountSaveState()
-                    showAccountDialog = true
-                }) {
-                    Icon(Icons.Default.Add, contentDescription = "新增帳戶")
+                    showAddAccount = true
                 }
             }
-        }
-
-        items(accounts) { account ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(12.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.AccountBalance, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (account.name == account.type.label) account.name else "${account.name} (${account.type.label})", fontWeight = FontWeight.Bold)
+            item {
+                Group(Modifier.fillMaxWidth()) {
+                    accounts.forEachIndexed { index, item ->
+                        ListRow(
+                            title = item.account.name,
+                            subtitle = item.account.type.label.takeIf { it != item.account.name },
+                            leading = { IconTile(accountIcon(item.account.type)) },
+                            value = formatMoney(item.currentBalance),
+                            valueColor = if (item.currentBalance < 0) MaterialTheme.money.expense else MaterialTheme.colorScheme.onSurface
+                        )
+                        if (index < accounts.lastIndex) RowDivider()
                     }
-                    Text("初始: NT$ ${account.initialBalance}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+
+            item {
+                SectionTitle("收支分類", Modifier.padding(start = 4.dp, top = 16.dp, bottom = 4.dp), actionText = "＋ 新增") { showCategories = true }
+            }
+            item { CategoryGroup(viewModel) }
+        }
+    }
+
+    if (showAddAccount) AddAccountPage(viewModel) { showAddAccount = false }
+    if (showCategories) AddCategoryPage(viewModel) { showCategories = false }
+    if (showBackup) BackupPage(viewModel) { showBackup = false }
+    if (showRestore) RestorePage(viewModel) { showRestore = false }
+}
+
+@Composable
+private fun BackupCard(
+    viewModel: MainViewModel,
+    email: String?,
+    authState: GoogleAuthState,
+    authError: String?,
+    onSignIn: () -> Unit,
+    onSignOut: () -> Unit,
+    onBackup: () -> Unit,
+    onRestore: () -> Unit
+) {
+    val lastBackupTime by viewModel.lastBackupTime.collectAsState()
+    val backupState by viewModel.backupUiState.collectAsState()
+    val busy by viewModel.isOperationInProgress.collectAsState()
+    val linked = !email.isNullOrBlank()
+    val needsAuth = authState == GoogleAuthState.NEEDS_AUTH
+
+    Group(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconTile(if (linked && !needsAuth) Icons.Default.CloudDone else Icons.Default.CloudOff)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Google Drive 備份", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (linked) email!! else "尚未連結，資料只存在這支手機",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            ColumnGap(14)
+
+            val message = if (needsAuth) authError ?: "授權已過期，請重新授權" else authError
+            if (!message.isNullOrBlank()) {
+                Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                ColumnGap(14)
+            }
+
+            when {
+                authState == GoogleAuthState.LOGGING_IN -> PrimaryButton("登入中…", {}, Modifier.fillMaxWidth(), enabled = false)
+                !linked -> PrimaryButton("登入 Google", onSignIn, Modifier.fillMaxWidth())
+                else -> {
+                    when (val state = backupState) {
+                        is BackupUiState.BackingUp -> Working("正在備份…")
+                        is BackupUiState.Error -> Text("備份失敗：${state.message}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                        is BackupUiState.Success -> Text(
+                            "備份完成，共 ${state.details.transactionCount} 筆交易、${state.details.loanCount} 筆借貸",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.money.income
+                        )
+                        else -> Text(
+                            lastBackupTime?.let { "上次備份 ${formatDateTime(it)}" } ?: "還沒有備份過",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    ColumnGap(14)
+                    if (needsAuth) {
+                        PrimaryButton("重新授權", onSignIn, Modifier.fillMaxWidth())
+                        ColumnGap(8)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (needsAuth) SecondaryButton("立即備份", onBackup, Modifier.weight(1f), !busy)
+                        else PrimaryButton("立即備份", onBackup, Modifier.weight(1f), !busy)
+                        SecondaryButton("還原", onRestore, Modifier.weight(1f), !busy)
+                    }
                 }
             }
         }
+        if (linked && authState != GoogleAuthState.LOGGING_IN) {
+            RowDivider(16)
+            Text(
+                "登出或切換帳號", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !busy, role = Role.Button, onClick = onSignOut).padding(16.dp)
+            )
+        }
+    }
+}
 
-        // 分類管理
-        item {
+@Composable
+private fun Working(text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CategoryGroup(viewModel: MainViewModel) {
+    val categories by viewModel.categories.collectAsState()
+    Group(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            listOf(TransactionType.EXPENSE, TransactionType.INCOME).forEach { type ->
+                Column {
+                    Text(type.label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ColumnGap(10)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        categories.filter { it.type == type }.forEach {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(categoryIcon(it.name), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.width(6.dp))
+                                Text(it.name, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddAccountPage(viewModel: MainViewModel, onClose: () -> Unit) {
+    val state by viewModel.accountSaveState.collectAsState()
+    var name by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf(AccountType.CASH) }
+    var balance by remember { mutableStateOf("") }
+
+    LaunchedEffect(state) {
+        if (state is AccountSaveUiState.Success) {
+            viewModel.resetAccountSaveState()
+            onClose()
+        }
+    }
+
+    FormPage(
+        "新增帳戶", "儲存", onClose,
+        onSave = { viewModel.addAccount(name.trim(), type, balance.toLongOrNull() ?: 0L) },
+        isSaving = state is AccountSaveUiState.Saving,
+        canSave = name.isNotBlank(),
+        error = (state as? AccountSaveUiState.Error)?.message
+    ) {
+        FormSection("帳戶名稱") { InputField(name, { name = it }, "例如：國泰世華") }
+        FormSection("類型") { ChoiceChips(AccountType.entries, { it.label }, { it == type }, { type = it }, icon = ::accountIcon) }
+        AmountInput(balance, { balance = it }, label = "目前餘額", autoFocus = false)
+    }
+}
+
+@Composable
+private fun AddCategoryPage(viewModel: MainViewModel, onClose: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf(TransactionType.EXPENSE) }
+    FormPage("新增分類", "儲存", onClose, onSave = { viewModel.addCategory(name.trim(), type); onClose() }, canSave = name.isNotBlank()) {
+        Segmented(listOf(TransactionType.EXPENSE to "支出", TransactionType.INCOME to "收入"), type, { type = it })
+        FormSection("分類名稱") { InputField(name, { name = it }, "例如：寵物") }
+    }
+}
+
+@Composable
+private fun BackupPage(viewModel: MainViewModel, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var password by remember { mutableStateOf("") }
+    var applyToAuto by remember { mutableStateOf(false) }
+    val autoEncrypted = remember { SecureStorageManager.isAutoBackupEncrypted(context) }
+
+    FormPage(
+        "立即備份", "開始備份", onClose,
+        onSave = {
+            viewModel.performBackup(password.ifBlank { null }, saveAutoBackupPassword = applyToAuto)
+            onClose()
+        }
+    ) {
+        FormSection("備份密碼") {
+            InputField(password, { password = it }, "選填，不加密就留空", keyboardType = KeyboardType.Password)
+            ColumnGap(8)
+            Text("設定後，還原時必須輸入同一組密碼。忘記密碼就無法還原。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Group(Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                Modifier.fillMaxWidth().toggleable(applyToAuto, role = Role.Switch) { applyToAuto = it }.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("收支分類管理", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                IconButton(onClick = { showCategoryDialog = true }) {
-                    Icon(Icons.Default.Add, contentDescription = "新增分類")
+                Column(Modifier.weight(1f)) {
+                    Text("自動備份也用這個設定", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        (if (autoEncrypted) "自動備份目前有加密。" else "自動備份目前沒有加密。") +
+                            if (applyToAuto && password.isBlank()) "密碼留空，之後不加密。" else "",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
+                Spacer(Modifier.width(12.dp))
+                Switch(applyToAuto, onCheckedChange = null)
             }
         }
+    }
+}
 
-        items(categories) { category ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(12.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+@Composable
+private fun RestorePage(viewModel: MainViewModel, onClose: () -> Unit) {
+    val listState by viewModel.cloudBackupListState.collectAsState()
+    val restoreState by viewModel.restoreUiState.collectAsState()
+    val busy by viewModel.isOperationInProgress.collectAsState()
+    var password by remember { mutableStateOf("") }
+    var selectedId by remember { mutableStateOf<String?>(null) }
+
+    fun close() {
+        if (busy) return
+        viewModel.resetRestoreUiState()
+        onClose()
+    }
+
+    FullScreen(::close) {
+        Column(Modifier.fillMaxSize()) {
+            BackHeader("還原備份", ::close)
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = ScreenPadding).padding(top = 4.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Category, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("${category.name} (${category.type.label})")
+                val done = restoreState as? RestoreUiState.Success
+                if (done != null) {
+                    val s = done.summary
+                    Text("還原完成", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.money.income)
+                    Counts(s.accountCount, s.categoryCount, s.transactionCount, s.contactCount, s.loanCount, s.repaymentCount)
+                } else {
+                    Text("還原會用備份內容取代手機上所有記帳與借貸資料。", style = MaterialTheme.typography.bodyLarge)
+                    FormSection("備份密碼") {
+                        InputField(password, { password = it }, "備份時有設定才需要", enabled = !busy, keyboardType = KeyboardType.Password)
                     }
-                    if (category.isDefault) {
-                        Text("預設", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-    }
-
-    if (showBackupPasswordDialog) {
-        var pwdInput by remember { mutableStateOf("") }
-        var saveAsAutoBackup by remember { mutableStateOf(false) }
-        val isCurrentlyEncrypted = com.moneytracker.app.data.backup.SecureStorageManager.isAutoBackupEncrypted(context)
-        AlertDialog(
-            onDismissRequest = { showBackupPasswordDialog = false },
-            title = { Text("自訂備份密碼 (可不填)") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("設定自訂密碼以 AES 加密備份檔案。如設定密碼，還原時必須輸入該密碼；若忘記密碼將無法還原！", fontSize = 12.sp, color = Color.Red)
-                    if (isCurrentlyEncrypted) {
-                        Text("目前狀態：自動備份【已啟用加密】", fontSize = 12.sp, color = Color(0xFF2E7D32), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                    } else {
-                        Text("目前狀態：自動備份【未啟用加密】", fontSize = 12.sp, color = Color.DarkGray)
-                    }
-                    OutlinedTextField(
-                        value = pwdInput,
-                        onValueChange = { pwdInput = it },
-                        label = { Text("備份加密密碼 (可留空)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Checkbox(
-                            checked = saveAsAutoBackup,
-                            onCheckedChange = { saveAsAutoBackup = it }
-                        )
-                        Text("同時將此密碼設定為自動備份加密密碼 (留空則取消自動備份加密)", fontSize = 12.sp)
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.performBackup(pwdInput.ifBlank { null }, saveAutoBackupPassword = saveAsAutoBackup)
-                        showBackupPasswordDialog = false
-                    }
-                ) {
-                    Text("開始備份")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBackupPasswordDialog = false }) { Text("取消") }
-            }
-        )
-    }
-
-    if (showRestoreDialog) {
-        var pwdInput by remember { mutableStateOf("") }
-        var selectedFileId by remember { mutableStateOf<String?>(restoreTargetFileId) }
-        val selectedFile = cloudBackups.find { it.fileId == selectedFileId }
-
-        AlertDialog(
-            onDismissRequest = {
-                if (!isOperationInProgress) {
-                    viewModel.resetRestoreUiState()
-                    showRestoreDialog = false
-                }
-            },
-            title = { Text("選擇 Google Drive 備份還原") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("警告：還原雲端資料將完全覆蓋本機目前的記帳與借貸資料！", color = Color.Red, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-
-                    OutlinedTextField(
-                        value = pwdInput,
-                        onValueChange = { pwdInput = it },
-                        label = { Text("備份解密密碼 (如未設定請留空)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !isOperationInProgress,
-                        singleLine = true
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text("雲端備份歷史列表：", fontWeight = FontWeight.Bold)
-
-                    when (val state = cloudBackupListState) {
-                        is MainViewModel.CloudBackupListState.Loading -> {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(100.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("正在讀取雲端備份列表中...", fontSize = 13.sp)
-                            }
-                        }
-                        is MainViewModel.CloudBackupListState.Empty -> {
-                            Text("未在 Google Drive 找到任何備份檔", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                        }
-                        is MainViewModel.CloudBackupListState.Error -> {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("載入失敗: ${state.message}", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                                Spacer(modifier = Modifier.height(4.dp))
-                                TextButton(onClick = { viewModel.fetchCloudBackups() }) {
-                                    Text("重新載入列表")
+                    FormSection("選擇備份") {
+                        Group(Modifier.fillMaxWidth()) {
+                            when (val state = listState) {
+                                is CloudBackupListState.Loading, is CloudBackupListState.Idle ->
+                                    Column(Modifier.padding(16.dp)) { Working("正在讀取雲端備份…") }
+                                is CloudBackupListState.Empty -> EmptyState(Icons.Default.CloudUpload, "雲端沒有備份")
+                                is CloudBackupListState.Error -> Column(Modifier.padding(16.dp)) {
+                                    Text("讀取失敗：${state.message}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                                    ColumnGap(12)
+                                    SecondaryButton("重新讀取", { viewModel.fetchCloudBackups() }, Modifier.fillMaxWidth())
                                 }
-                            }
-                        }
-                        is MainViewModel.CloudBackupListState.Success -> {
-                            LazyColumn(modifier = Modifier.height(150.dp)) {
-                                items(state.backups) { file ->
-                                    val isSelected = selectedFileId == file.fileId
-                                    Card(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 4.dp)
-                                            .clickable(enabled = !isOperationInProgress) {
-                                                selectedFileId = file.fileId
-                                                viewModel.inspectBackupForRestore(file.fileId, pwdInput.ifBlank { null })
-                                            },
-                                        colors = CardDefaults.cardColors(
-                                            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
-                                        )
+                                is CloudBackupListState.Success -> state.backups.forEachIndexed { index, file ->
+                                    val selected = file.fileId == selectedId
+                                    Row(
+                                        Modifier.fillMaxWidth().selectable(selected, enabled = !busy, role = Role.RadioButton) {
+                                            selectedId = file.fileId
+                                            viewModel.inspectBackupForRestore(file.fileId, password.ifBlank { null })
+                                        }.padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Column(modifier = Modifier.padding(8.dp)) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(file.fileName, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                                if (file.isDefaultOnly) {
-                                                    Text("【預設初始資料】", color = Color(0xFFD32F2F), fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                                }
+                                        RadioButton(selected, onClick = null)
+                                        Spacer(Modifier.width(14.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(formatDateTime(file.createdTimeMillis), style = MaterialTheme.typography.titleMedium)
+                                            val summary = listOfNotNull(
+                                                "只有預設資料".takeIf { file.isDefaultOnly }, file.summaryText.ifBlank { null }
+                                            ).joinToString(" · ")
+                                            if (summary.isNotEmpty()) {
+                                                Text(
+                                                    summary, style = MaterialTheme.typography.bodySmall,
+                                                    color = if (file.isDefaultOnly) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
                                             }
-                                            Text("日期: ${dateFormat.format(Date(file.createdTimeMillis))}", fontSize = 11.sp)
-                                            if (file.summaryText.isNotBlank()) {
-                                                Text("摘要: ${file.summaryText}", fontSize = 11.sp, color = if (file.isDefaultOnly) Color.Red else Color.DarkGray)
-                                            }
-                                            Text("File ID: ${file.fileId}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
+                                    if (index < state.backups.lastIndex) RowDivider(16)
                                 }
                             }
-                        }
-                        else -> {
-                            Text("尚未載入備份列表", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                         }
                     }
-
-                    if (selectedFile != null) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-                        ) {
-                            Column(modifier = Modifier.padding(8.dp)) {
-                                Text("已選取備份檔：", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                Text("檔名: ${selectedFile.fileName}", fontSize = 12.sp)
-                                Text("時間: ${dateFormat.format(Date(selectedFile.createdTimeMillis))}", fontSize = 12.sp)
-                                Text("File ID: ${selectedFile.fileId}", fontSize = 11.sp, color = Color.DarkGray)
-                            }
-                        }
-                    } else {
-                        Text("請明確在上方列表中點選要還原的備份檔", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                    }
-
-                    // 還原執行階段與預覽狀態展示
-                    when (val restoreState = restoreUiState) {
-                        is MainViewModel.RestoreUiState.Downloading -> {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(modifier = Modifier.size(20.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("正在下載並驗證備份內容...", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                        is MainViewModel.RestoreUiState.Preview -> {
-                            val payload = restoreState.payload
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
-                            ) {
-                                Column(modifier = Modifier.padding(8.dp)) {
-                                    Text("備份檔驗證通過（預覽資訊）：", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                    Text("狀況：【尚未寫入資料庫】", color = Color(0xFFD84315), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                    Text("備份時間: ${dateFormat.format(Date(payload.createdAt))}", fontSize = 11.sp)
-                                    Text("帳戶: ${payload.accounts.size} 筆 | 分類: ${payload.categories.size} 筆", fontSize = 11.sp)
-                                    Text("交易: ${payload.transactions.size} 筆 | 借貸: ${payload.loans.size} 筆", fontSize = 11.sp)
-                                    Text("聯絡人: ${payload.contacts.size} 筆 | 還款: ${payload.loanRepayments.size} 筆", fontSize = 11.sp)
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text("提示：目前尚未還原！點擊下方「確認覆蓋還原」按鈕才會將資料覆蓋寫入本機資料庫。", color = Color.Red, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                        is MainViewModel.RestoreUiState.Restoring -> {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(modifier = Modifier.size(20.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("正在以交易機制覆蓋資料庫並讀回核對...", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                        is MainViewModel.RestoreUiState.Success -> {
-                            val s = restoreState.summary
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))
-                            ) {
-                                Column(modifier = Modifier.padding(8.dp)) {
-                                    Text("還原成功且已自資料庫讀回核對無誤！", color = Color(0xFF2E7D32), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                    Text("資料庫實際筆數：帳戶 ${s.accountCount} 筆, 分類 ${s.categoryCount} 筆, 交易 ${s.transactionCount} 筆, 聯絡人 ${s.contactCount} 筆, 借貸 ${s.loanCount} 筆, 還款 ${s.repaymentCount} 筆", fontSize = 11.sp, color = Color(0xFF1B5E20))
-                                }
-                            }
-                        }
-                        is MainViewModel.RestoreUiState.Error -> {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-                            ) {
-                                Column(modifier = Modifier.padding(8.dp)) {
-                                    Text("還原失敗：", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                    Text(restoreState.message, color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 12.sp)
-                                }
-                            }
+                    when (val state = restoreState) {
+                        is RestoreUiState.Downloading -> Working("正在下載並檢查備份…")
+                        is RestoreUiState.Restoring -> Working("正在還原，請不要關閉 App…")
+                        is RestoreUiState.Error -> Text(state.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                        is RestoreUiState.Preview -> FormSection("備份內容（還沒有還原）") {
+                            val p = state.payload
+                            Counts(p.accounts.size, p.categories.size, p.transactions.size, p.contacts.size, p.loans.size, p.loanRepayments.size)
                         }
                         else -> {}
                     }
                 }
-            },
-            confirmButton = {
-                if (restoreUiState is MainViewModel.RestoreUiState.Success) {
-                    Button(
-                        onClick = {
-                            viewModel.resetRestoreUiState()
-                            showRestoreDialog = false
-                        }
-                    ) {
-                        Text("完成並關閉")
-                    }
-                } else if (restoreUiState is MainViewModel.RestoreUiState.Preview) {
-                    Button(
-                        onClick = {
-                            val fileId = selectedFileId
-                            if (fileId != null) {
-                                viewModel.confirmAndRestoreCloudBackup(fileId, pwdInput.ifBlank { null })
-                            }
-                        },
-                        enabled = !isOperationInProgress
-                    ) {
-                        Text("確認覆蓋還原")
-                    }
-                } else {
-                    Button(
-                        onClick = {
-                            val fileId = selectedFileId
-                            if (fileId != null) {
-                                viewModel.inspectBackupForRestore(fileId, pwdInput.ifBlank { null })
-                            }
-                        },
-                        enabled = selectedFileId != null && !isOperationInProgress
-                    ) {
-                        Text(if (restoreUiState is MainViewModel.RestoreUiState.Error) "重試驗證" else "檢驗備份內容")
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.resetRestoreUiState()
-                        showRestoreDialog = false
-                    },
-                    enabled = !isOperationInProgress
-                ) {
-                    Text(if (restoreUiState is MainViewModel.RestoreUiState.Success) "關閉" else "取消")
-                }
             }
-        )
-    }
 
-    if (showAccountDialog) {
-        var accName by remember { mutableStateOf("") }
-        var accType by remember { mutableStateOf(AccountType.CASH) }
-        var initBalText by remember { mutableStateOf("") }
-
-        LaunchedEffect(accountSaveState) {
-            if (accountSaveState is MainViewModel.AccountSaveUiState.Success) {
-                showAccountDialog = false
-                viewModel.resetAccountSaveState()
+            val buttonModifier = Modifier.fillMaxWidth().padding(horizontal = ScreenPadding).padding(top = 8.dp, bottom = 16.dp)
+            val id = selectedId
+            when (restoreState) {
+                is RestoreUiState.Success -> PrimaryButton("完成", ::close, buttonModifier)
+                is RestoreUiState.Preview -> PrimaryButton(
+                    "取代手機資料並還原",
+                    { if (id != null) viewModel.confirmAndRestoreCloudBackup(id, password.ifBlank { null }) },
+                    buttonModifier, enabled = id != null && !busy
+                )
+                else -> PrimaryButton(
+                    if (restoreState is RestoreUiState.Error) "再檢查一次" else "檢查備份內容",
+                    { if (id != null) viewModel.inspectBackupForRestore(id, password.ifBlank { null }) },
+                    buttonModifier, enabled = id != null && !busy
+                )
             }
         }
-
-        AlertDialog(
-            onDismissRequest = {
-                if (accountSaveState !is MainViewModel.AccountSaveUiState.Saving) {
-                    viewModel.resetAccountSaveState()
-                    showAccountDialog = false
-                }
-            },
-            title = { Text("新增帳戶") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = accName,
-                        onValueChange = { accName = it },
-                        label = { Text("帳戶名稱") },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = accountSaveState !is MainViewModel.AccountSaveUiState.Saving,
-                        singleLine = true
-                    )
-
-                    OutlinedTextField(
-                        value = initBalText,
-                        onValueChange = { if (it.all { char -> char.isDigit() }) initBalText = it },
-                        label = { Text("初始餘額 (TWD)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = accountSaveState !is MainViewModel.AccountSaveUiState.Saving,
-                        singleLine = true
-                    )
-
-                    if (accountSaveState is MainViewModel.AccountSaveUiState.Saving) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("正在儲存帳戶至資料庫...", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                        }
-                    } else if (accountSaveState is MainViewModel.AccountSaveUiState.Error) {
-                        val err = (accountSaveState as MainViewModel.AccountSaveUiState.Error).message
-                        Text("儲存失敗: $err", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val bal = initBalText.toLongOrNull() ?: 0L
-                        viewModel.addAccount(accName.trim(), accType, bal)
-                    },
-                    enabled = accountSaveState !is MainViewModel.AccountSaveUiState.Saving && accName.isNotBlank()
-                ) {
-                    Text(if (accountSaveState is MainViewModel.AccountSaveUiState.Saving) "儲存中..." else "儲存")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.resetAccountSaveState()
-                        showAccountDialog = false
-                    },
-                    enabled = accountSaveState !is MainViewModel.AccountSaveUiState.Saving
-                ) {
-                    Text("取消")
-                }
-            }
-        )
     }
+}
 
-    if (showCategoryDialog) {
-        var catName by remember { mutableStateOf("") }
-        var catType by remember { mutableStateOf(TransactionType.EXPENSE) }
-
-        AlertDialog(
-            onDismissRequest = { showCategoryDialog = false },
-            title = { Text("新增分類") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = catName,
-                        onValueChange = { catName = it },
-                        label = { Text("分類名稱") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (catName.isNotBlank()) {
-                            viewModel.addCategory(catName.trim(), catType)
-                            showCategoryDialog = false
-                        }
-                    }
-                ) {
-                    Text("儲存")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCategoryDialog = false }) { Text("取消") }
-            }
-        )
+@Composable
+private fun Counts(accounts: Int, categories: Int, transactions: Int, contacts: Int, loans: Int, repayments: Int) {
+    val rows = listOf("交易" to transactions, "借貸" to loans, "還款" to repayments, "對象" to contacts, "帳戶" to accounts, "分類" to categories)
+    Group(Modifier.fillMaxWidth()) {
+        rows.forEachIndexed { index, (label, count) ->
+            FactRow(label, "$count 筆")
+            if (index < rows.lastIndex) RowDivider(16)
+        }
     }
 }

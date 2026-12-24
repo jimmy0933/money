@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package com.moneytracker.app.ui.screens
 
 import androidx.compose.foundation.clickable
@@ -7,44 +5,25 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.CallMade
+import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.filled.Handshake
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,825 +31,465 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.moneytracker.app.data.entity.ContactEntity
-import com.moneytracker.app.data.model.LoanStatus
 import com.moneytracker.app.data.model.LoanType
 import com.moneytracker.app.data.repository.ContactSummary
 import com.moneytracker.app.data.repository.LoanWithDetails
-import androidx.compose.foundation.layout.Box
-import com.moneytracker.app.ui.components.AppCard
-import com.moneytracker.app.ui.components.LabeledValue
-import com.moneytracker.app.ui.components.ScreenHeader
+import com.moneytracker.app.ui.components.AmountInput
+import com.moneytracker.app.ui.components.Avatar
+import com.moneytracker.app.ui.components.BackHeader
+import com.moneytracker.app.ui.components.ChoiceChip
+import com.moneytracker.app.ui.components.ChoiceChips
+import com.moneytracker.app.ui.components.ColumnGap
 import com.moneytracker.app.ui.components.ConfirmDialog
-import com.moneytracker.app.ui.components.DatePickerField
-import com.moneytracker.app.ui.components.DropdownField
+import com.moneytracker.app.ui.components.DateChips
 import com.moneytracker.app.ui.components.EmptyState
-import com.moneytracker.app.ui.components.ListBottomPadding
+import com.moneytracker.app.ui.components.FactRow
+import com.moneytracker.app.ui.components.FormPage
+import com.moneytracker.app.ui.components.FormSection
+import com.moneytracker.app.ui.components.FullScreen
+import com.moneytracker.app.ui.components.Group
+import com.moneytracker.app.ui.components.HeroAmount
+import com.moneytracker.app.ui.components.IconTile
+import com.moneytracker.app.ui.components.InputField
+import com.moneytracker.app.ui.components.ListRow
+import com.moneytracker.app.ui.components.PrimaryButton
+import com.moneytracker.app.ui.components.ProgressBar
+import com.moneytracker.app.ui.components.RowDivider
+import com.moneytracker.app.ui.components.ScreenHeader
+import com.moneytracker.app.ui.components.ScreenPadding
 import com.moneytracker.app.ui.components.SectionTitle
+import com.moneytracker.app.ui.components.Segmented
+import com.moneytracker.app.ui.components.Stat
+import com.moneytracker.app.ui.components.accountIcon
+import com.moneytracker.app.ui.components.daysUntilDue
+import com.moneytracker.app.ui.components.formatDate
 import com.moneytracker.app.ui.components.formatMoney
+import com.moneytracker.app.ui.components.isOverdue
+import com.moneytracker.app.ui.components.toNoonMillis
 import com.moneytracker.app.ui.viewmodel.MainViewModel
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
+import java.time.LocalDate
 
-private fun todayNoonMillis(): Long {
-    val cal = Calendar.getInstance()
-    cal.set(Calendar.HOUR_OF_DAY, 12)
-    cal.set(Calendar.MINUTE, 0)
-    cal.set(Calendar.SECOND, 0)
-    cal.set(Calendar.MILLISECOND, 0)
-    return cal.timeInMillis
-}
+private enum class LoanTab(val label: String) { LEND("借出"), BORROW("借入"), CONTACTS("對象") }
 
 @Composable
 fun LoansScreen(viewModel: MainViewModel) {
-    var selectedTab by remember { mutableStateOf(0) } // 0: 借出, 1: 借入, 2: 對象
-    val loansWithDetails by viewModel.loansWithDetails.collectAsState()
-    val contactSummaries by viewModel.contactSummaries.collectAsState()
+    val loans by viewModel.loansWithDetails.collectAsState()
+    val contacts by viewModel.contactSummaries.collectAsState()
 
-    var selectedLoanId by remember { mutableStateOf<Long?>(null) }
-    var selectedContactId by remember { mutableStateOf<Long?>(null) }
-    var showAddLoanDialog by remember { mutableStateOf(false) }
-    var showAddContactDialog by remember { mutableStateOf(false) }
+    var tab by remember { mutableStateOf(LoanTab.LEND) }
+    var openedLoanId by remember { mutableStateOf<Long?>(null) }
+    var openedContactId by remember { mutableStateOf<Long?>(null) }
+    var showAddLoan by remember { mutableStateOf(false) }
+    var showAddContact by remember { mutableStateOf(false) }
 
-    // 詳細頁
-    val loanDetail = selectedLoanId?.let { id -> loansWithDetails.find { it.loan.id == id } }
-    if (selectedLoanId != null && loanDetail == null) selectedLoanId = null
-    if (loanDetail != null) {
-        LoanDetailView(loanWithDetails = loanDetail, viewModel = viewModel, onBack = { selectedLoanId = null })
-        return
-    }
+    Column(Modifier.fillMaxSize()) {
+        if (tab == LoanTab.CONTACTS) ScreenHeader("借貸", "新增對象") { showAddContact = true }
+        else ScreenHeader("借貸", "新增借貸") { showAddLoan = true }
 
-    val contactDetail = selectedContactId?.let { id -> contactSummaries.find { it.contact.id == id } }
-    if (selectedContactId != null && contactDetail == null) selectedContactId = null
-    if (contactDetail != null) {
-        ContactDetailView(
-            contactSummary = contactDetail,
-            viewModel = viewModel,
-            onBack = { selectedContactId = null },
-            onLoanClick = { selectedLoanId = it.loan.id }
-        )
-        return
-    }
+        Segmented(LoanTab.entries.map { it to it.label }, tab, { tab = it }, Modifier.padding(horizontal = ScreenPadding))
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        floatingActionButton = {
-            if (selectedTab == 2) {
-                ExtendedFloatingActionButton(
-                    onClick = { showAddContactDialog = true },
-                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text("新增對象") }
-                )
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = 20.dp, bottom = 24.dp)
+        ) {
+            if (tab == LoanTab.CONTACTS) {
+                if (contacts.isEmpty()) {
+                    item { EmptyState(Icons.Default.PersonAdd, "還沒有對象", "點右上角「新增對象」") }
+                } else {
+                    item {
+                        Group(Modifier.fillMaxWidth()) {
+                            contacts.forEachIndexed { index, contact ->
+                                ContactRow(contact) { openedContactId = contact.contact.id }
+                                if (index < contacts.lastIndex) RowDivider()
+                            }
+                        }
+                    }
+                }
             } else {
-                ExtendedFloatingActionButton(
-                    onClick = { showAddLoanDialog = true },
-                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text("新增借貸") }
-                )
-            }
-        }
-    ) { paddingValues ->
-        Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
-            Box(modifier = Modifier.padding(horizontal = 16.dp)) { ScreenHeader("借貸") }
-            TabRow(selectedTabIndex = selectedTab, containerColor = Color.Transparent) {
-                Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("借出") })
-                Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("借入") })
-                Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("對象") })
-            }
-
-            when (selectedTab) {
-                0, 1 -> {
-                    val targetType = if (selectedTab == 0) LoanType.LEND else LoanType.BORROW
-                    val filteredLoans = loansWithDetails.filter { it.loan.type == targetType }
-                    val outstanding = if (selectedTab == 0) {
-                        contactSummaries.sumOf { it.outstandingLend }
-                    } else {
-                        contactSummaries.sumOf { it.outstandingBorrow }
-                    }
-
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = ListBottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        item {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Text(
-                                        if (selectedTab == 0) "待收回總額" else "待償還總額",
-                                        fontSize = 13.sp,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                    Text(
-                                        formatMoney(outstanding),
-                                        fontSize = 26.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                }
-                            }
-                        }
-                        if (filteredLoans.isEmpty()) {
-                            item { EmptyState("尚無相關借貸紀錄，點右下角「新增借貸」") }
-                        } else {
-                            items(filteredLoans, key = { it.loan.id }) { detail ->
-                                LoanCard(loanDetail = detail, onClick = { selectedLoanId = detail.loan.id })
-                            }
-                        }
+                val isLend = tab == LoanTab.LEND
+                val mine = loans.filter { it.loan.type == if (isLend) LoanType.LEND else LoanType.BORROW }
+                item {
+                    Column(Modifier.padding(start = 4.dp, bottom = 16.dp)) {
+                        Text(if (isLend) "別人還欠我" else "我還欠別人", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        HeroAmount(mine.sumOf { it.remainingAmount })
                     }
                 }
-
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = ListBottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        if (contactSummaries.isEmpty()) {
-                            item { EmptyState("尚無對象，點右下角「新增對象」") }
-                        } else {
-                            items(contactSummaries, key = { it.contact.id }) { summary ->
-                                ContactSummaryCard(summary = summary, onClick = { selectedContactId = summary.contact.id })
-                            }
-                        }
-                    }
+                loanSections(mine) { openedLoanId = it }
+                if (mine.isEmpty()) {
+                    item { Group(Modifier.fillMaxWidth()) { EmptyState(Icons.Default.Handshake, if (isLend) "沒有借出紀錄" else "沒有借入紀錄", "點右上角「新增借貸」") } }
                 }
             }
         }
     }
 
-    if (showAddLoanDialog) {
-        AddLoanDialog(
-            viewModel = viewModel,
-            contactSummaries = contactSummaries,
-            initialType = if (selectedTab == 1) LoanType.BORROW else LoanType.LEND,
-            onDismiss = { showAddLoanDialog = false }
-        )
-    }
+    if (showAddLoan) AddLoanPage(viewModel, if (tab == LoanTab.BORROW) LoanType.BORROW else LoanType.LEND, null) { showAddLoan = false }
+    if (showAddContact) ContactFormPage(null, viewModel, { showAddContact = false })
 
-    if (showAddContactDialog) {
-        ContactManagementDialog(
-            contact = null,
-            viewModel = viewModel,
-            onDismiss = { showAddContactDialog = false }
-        )
+    // 先畫對象再畫借貸，從對象頁點進借貸明細時，返回會回到對象頁
+    openedContactId?.let { id ->
+        val contact = contacts.find { it.contact.id == id }
+        if (contact != null) ContactDetailPage(contact, viewModel, { openedContactId = null }) { openedLoanId = it }
+        else LaunchedEffect(id) { openedContactId = null }
+    }
+    openedLoanId?.let { id ->
+        val loan = loans.find { it.loan.id == id }
+        if (loan != null) LoanDetailPage(loan, viewModel) { openedLoanId = null }
+        else LaunchedEffect(id) { openedLoanId = null }
+    }
+}
+
+/** 未結清依到期日排序（最急的在前），已結清另外放。 */
+private fun LazyListScope.loanSections(loans: List<LoanWithDetails>, showType: Boolean = false, onOpen: (Long) -> Unit) {
+    val (settled, open) = loans.partition { it.remainingAmount == 0L }
+    @Composable
+    fun Section(list: List<LoanWithDetails>) = Group(Modifier.fillMaxWidth()) {
+        list.forEachIndexed { index, loan ->
+            LoanRow(loan, showType) { onOpen(loan.loan.id) }
+            if (index < list.lastIndex) RowDivider()
+        }
+    }
+    if (open.isNotEmpty()) item { Section(open.sortedBy { it.loan.dueDateMillis ?: Long.MAX_VALUE }) }
+    if (settled.isNotEmpty()) {
+        item { SectionTitle("已結清", Modifier.padding(start = 4.dp, top = 16.dp, bottom = 4.dp)) }
+        item { Section(settled.sortedByDescending { it.loan.dateMillis }) }
+    }
+}
+
+private fun dueText(loan: LoanWithDetails): String {
+    if (loan.remainingAmount == 0L) return formatDate(loan.loan.dateMillis)
+    val days = loan.daysUntilDue() ?: return "未設還款日"
+    return when {
+        days < 0 -> "逾期 ${-days} 天"
+        days == 0L -> "今天到期"
+        days <= 30 -> "$days 天後到期"
+        else -> "${formatDate(loan.loan.dueDateMillis!!)} 到期"
     }
 }
 
 @Composable
-fun LoanCard(loanDetail: LoanWithDetails, onClick: () -> Unit) {
-    val loan = loanDetail.loan
-    val dateFormat = remember { SimpleDateFormat("yyyy/MM/dd", Locale.TAIWAN) }
-    val isOverdue = loan.dueDateMillis != null && loan.dueDateMillis < System.currentTimeMillis() && loanDetail.remainingAmount > 0
-    val progress = if (loan.amount > 0) (loanDetail.repaidAmount.toFloat() / loan.amount.toFloat()).coerceIn(0f, 1f) else 0f
-
-    AppCard(onClick = onClick) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    loanDetail.contact?.name ?: "未知",
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                StatusChip(status = loan.status, isOverdue = isOverdue)
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                LabeledValue(
-                    label = "剩餘",
-                    value = formatMoney(loanDetail.remainingAmount),
-                    modifier = Modifier.weight(1f),
-                    valueColor = if (loanDetail.remainingAmount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    valueStyle = MaterialTheme.typography.titleLarge
-                )
-                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                    Text("本金 ${formatMoney(loan.amount)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    Text("已還 ${formatMoney(loanDetail.repaidAmount)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+private fun LoanRow(loan: LoanWithDetails, showType: Boolean, onClick: () -> Unit) {
+    val settled = loan.remainingAmount == 0L
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        ListRow(
+            title = if (showType) loan.loan.type.label else loan.contact?.name ?: "已停用對象",
+            subtitle = dueText(loan),
+            subtitleColor = if (loan.isOverdue()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            leading = {
+                when {
+                    !showType -> Avatar(loan.contact?.name ?: "?")
+                    loan.loan.type == LoanType.LEND -> IconTile(Icons.AutoMirrored.Filled.CallMade)
+                    else -> IconTile(Icons.AutoMirrored.Filled.CallReceived)
                 }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-            Spacer(modifier = Modifier.height(8.dp))
-
-            val dueText = loan.dueDateMillis?.let { "到期 ${dateFormat.format(Date(it))}" } ?: "無期限"
-            Text(
-                "${dateFormat.format(Date(loan.dateMillis))} · $dueText",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (isOverdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            value = formatMoney(if (settled) loan.loan.amount else loan.remainingAmount),
+            valueColor = if (settled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            valueCaption = if (!settled && loan.repaidAmount > 0) "共 ${formatMoney(loan.loan.amount)}" else null
+        )
+        if (!settled && loan.repaidAmount > 0) {
+            ProgressBar(
+                loan.repaidAmount.toFloat() / loan.loan.amount,
+                Modifier.padding(start = 70.dp, end = 16.dp, bottom = 14.dp), height = 4
             )
         }
     }
 }
 
 @Composable
-fun StatusChip(status: LoanStatus, isOverdue: Boolean) {
-    val (bgColor, textColor, label) = when {
-        isOverdue -> Triple(Color(0xFFFFEBEE), Color(0xFFC62828), "已逾期")
-        status == LoanStatus.PAID -> Triple(Color(0xFFE8F5E9), Color(0xFF2E7D32), "已結清")
-        status == LoanStatus.PARTIAL -> Triple(Color(0xFFFFF3E0), Color(0xFFE65100), "部分還款")
-        else -> Triple(Color(0xFFE3F2FD), Color(0xFF1565C0), "未還款")
-    }
-    Surface(color = bgColor, shape = RoundedCornerShape(50)) {
-        Text(
-            text = label,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            color = textColor,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-fun ContactSummaryCard(summary: ContactSummary, onClick: () -> Unit) {
-    AppCard(onClick = onClick) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(summary.contact.name, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val sub = listOf(summary.contact.phone, summary.contact.note).filter { it.isNotBlank() }.joinToString(" · ")
-                    if (sub.isNotBlank()) {
-                        Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider()
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("對方欠我", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(formatMoney(summary.outstandingLend), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    Text("總借出 ${formatMoney(summary.totalLendAmount)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                    Text("我欠對方", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(formatMoney(summary.outstandingBorrow), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                    Text("總借入 ${formatMoney(summary.totalBorrowAmount)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun LoanDetailView(loanWithDetails: LoanWithDetails, viewModel: MainViewModel, onBack: () -> Unit) {
-    var showRepaymentDialog by remember { mutableStateOf(false) }
-    var showDeleteLoan by remember { mutableStateOf(false) }
-    var repaymentToDelete by remember { mutableStateOf<Long?>(null) }
-    val dateFormat = remember { SimpleDateFormat("yyyy/MM/dd", Locale.TAIWAN) }
-    val loan = loanWithDetails.loan
-
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回") }
-                Text(
-                    "借貸明細",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1
-                )
-                IconButton(onClick = { showDeleteLoan = true }) {
-                    Icon(Icons.Default.Delete, contentDescription = "刪除借貸", tint = MaterialTheme.colorScheme.error)
-                }
-            }
+private fun ContactRow(summary: ContactSummary, onClick: () -> Unit) {
+    val net = summary.outstandingLend - summary.outstandingBorrow
+    ListRow(
+        title = summary.contact.name,
+        subtitle = listOf(summary.contact.phone, summary.contact.note).filter { it.isNotBlank() }.joinToString(" · "),
+        leading = { Avatar(summary.contact.name) },
+        value = if (net == 0L) "已結清" else formatMoney(kotlin.math.abs(net)),
+        valueColor = if (net == 0L) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        valueCaption = when {
+            net > 0 -> "欠我"
+            net < 0 -> "我欠"
+            else -> null
         },
-        bottomBar = {
-            if (loanWithDetails.remainingAmount > 0) {
-                Surface(tonalElevation = 3.dp) {
-                    Button(
-                        onClick = { showRepaymentDialog = true },
-                        modifier = Modifier.fillMaxWidth().padding(16.dp)
-                    ) { Text("新增還款") }
-                }
-            }
-        }
-    ) { paddingValues ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(paddingValues),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                loanWithDetails.contact?.name ?: "未知",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(loan.type.label, fontWeight = FontWeight.Bold)
-                        }
-                        Text("剩餘", fontSize = 12.sp)
-                        Text(formatMoney(loanWithDetails.remainingAmount), fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                        Text("本金 ${formatMoney(loan.amount)} · 已還 ${formatMoney(loanWithDetails.repaidAmount)}", fontSize = 13.sp)
-                        Text(
-                            "日期 ${dateFormat.format(Date(loan.dateMillis))} · 到期 ${loan.dueDateMillis?.let { dateFormat.format(Date(it)) } ?: "未設定"}",
-                            fontSize = 13.sp
-                        )
-                        if (loan.note.isNotBlank()) Text("備註: ${loan.note}", fontSize = 13.sp)
-                    }
-                }
-            }
+        onClick = onClick
+    )
+}
 
-            item { SectionTitle("還款紀錄", modifier = Modifier.padding(top = 8.dp)) }
+@Composable
+private fun LoanDetailPage(loan: LoanWithDetails, viewModel: MainViewModel, onBack: () -> Unit) {
+    var showRepay by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var repaymentToDelete by remember { mutableStateOf<Long?>(null) }
+    val accounts by viewModel.accounts.collectAsState()
+    val name = loan.contact?.name ?: "已停用對象"
+    val isLend = loan.loan.type == LoanType.LEND
 
-            if (loanWithDetails.repayments.isEmpty()) {
-                item { EmptyState("尚無還款紀錄") }
-            } else {
-                items(loanWithDetails.repayments.sortedByDescending { it.dateMillis }, key = { it.id }) { repayment ->
-                    AppCard {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(formatMoney(repayment.amount), fontWeight = FontWeight.Bold)
+    FullScreen(onBack) {
+        Column(Modifier.fillMaxSize()) {
+            BackHeader(name, onBack) {
+                IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, contentDescription = "刪除借貸") }
+            }
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = 8.dp, bottom = 16.dp)) {
+                item {
+                    Column(Modifier.padding(horizontal = 4.dp)) {
+                        val label = if (loan.remainingAmount == 0L) "已結清" else if (isLend) "還欠我" else "我還欠"
+                        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        HeroAmount(if (loan.remainingAmount == 0L) loan.loan.amount else loan.remainingAmount)
+                        ColumnGap(12)
+                        ProgressBar(loan.repaidAmount.toFloat() / loan.loan.amount.coerceAtLeast(1), height = 8)
+                        ColumnGap(8)
+                        Row {
+                            Text("已還 ${formatMoney(loan.repaidAmount)}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            if (loan.remainingAmount > 0 && loan.loan.dueDateMillis != null) {
                                 Text(
-                                    listOf(dateFormat.format(Date(repayment.dateMillis)), repayment.note)
-                                        .filter { it.isNotBlank() }.joinToString(" · "),
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    dueText(loan), style = MaterialTheme.typography.bodyMedium,
+                                    color = if (loan.isOverdue()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            IconButton(onClick = { repaymentToDelete = repayment.id }) {
-                                Icon(Icons.Default.Delete, contentDescription = "刪除還款", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                item {
+                    Group(Modifier.fillMaxWidth().padding(top = 20.dp)) {
+                        FactRow(if (isLend) "借出金額" else "借入金額", formatMoney(loan.loan.amount)); RowDivider(16)
+                        FactRow("借貸日期", formatDate(loan.loan.dateMillis)); RowDivider(16)
+                        FactRow("預計還款", loan.loan.dueDateMillis?.let(::formatDate) ?: "未設定"); RowDivider(16)
+                        FactRow("帳戶", loan.account?.name ?: "已刪除帳戶")
+                        if (loan.loan.note.isNotBlank()) { RowDivider(16); FactRow("備註", loan.loan.note) }
+                    }
+                }
+                item { SectionTitle("還款紀錄", Modifier.padding(start = 4.dp, top = 16.dp, bottom = 4.dp)) }
+                item {
+                    Group(Modifier.fillMaxWidth()) {
+                        if (loan.repayments.isEmpty()) {
+                            Text(
+                                "還沒有還款", style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                        val sorted = loan.repayments.sortedByDescending { it.dateMillis }
+                        sorted.forEachIndexed { index, repayment ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val account = accounts.find { it.id == repayment.accountId }?.name
+                                ListRow(
+                                    title = formatMoney(repayment.amount),
+                                    subtitle = listOfNotNull(formatDate(repayment.dateMillis), account, repayment.note.ifBlank { null }).joinToString(" · "),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(onClick = { repaymentToDelete = repayment.id }, modifier = Modifier.padding(end = 4.dp)) {
+                                    Icon(Icons.Default.Delete, contentDescription = "刪除還款", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
+                            if (index < sorted.lastIndex) RowDivider(16)
                         }
                     }
                 }
             }
+            if (loan.remainingAmount > 0) {
+                PrimaryButton(
+                    if (isLend) "記錄收到還款" else "記錄還款", { showRepay = true },
+                    Modifier.fillMaxWidth().padding(horizontal = ScreenPadding).padding(top = 8.dp, bottom = 16.dp)
+                )
+            }
         }
-    }
 
-    if (showRepaymentDialog) {
-        AddRepaymentDialog(loanWithDetails = loanWithDetails, viewModel = viewModel, onDismiss = { showRepaymentDialog = false })
-    }
-    if (showDeleteLoan) {
-        ConfirmDialog(
-            title = "刪除借貸紀錄",
-            message = "會一併刪除此筆借貸的所有還款與對應帳戶金流，確定嗎？",
-            confirmText = "刪除",
-            onConfirm = {
-                viewModel.deleteLoan(loan.id)
-                onBack()
-            },
-            onDismiss = { showDeleteLoan = false }
-        )
-    }
-    repaymentToDelete?.let { id ->
-        ConfirmDialog(
-            title = "刪除還款",
-            message = "確定要刪除這筆還款嗎？帳戶餘額會一併還原。",
-            confirmText = "刪除",
-            onConfirm = { viewModel.deleteLoanRepayment(id) },
-            onDismiss = { repaymentToDelete = null }
-        )
+        if (showRepay) RepaymentPage(loan, viewModel) { showRepay = false }
+        if (confirmDelete) {
+            ConfirmDialog(
+                "刪除借貸", "這筆借貸、所有還款紀錄與對應的帳戶金流都會刪除，無法復原。", "刪除",
+                onConfirm = { viewModel.deleteLoan(loan.loan.id); onBack() }, onDismiss = { confirmDelete = false }
+            )
+        }
+        repaymentToDelete?.let { id ->
+            ConfirmDialog(
+                "刪除還款", "帳戶餘額會一併還原，無法復原。", "刪除",
+                onConfirm = { viewModel.deleteLoanRepayment(id) }, onDismiss = { repaymentToDelete = null }
+            )
+        }
     }
 }
 
 @Composable
-fun ContactDetailView(
-    contactSummary: ContactSummary,
-    viewModel: MainViewModel,
-    onBack: () -> Unit,
-    onLoanClick: (LoanWithDetails) -> Unit
-) {
-    val loansWithDetails by viewModel.loansWithDetails.collectAsState()
-    val contactLoans = loansWithDetails.filter { it.loan.contactId == contactSummary.contact.id }
+private fun ContactDetailPage(summary: ContactSummary, viewModel: MainViewModel, onBack: () -> Unit, onOpenLoan: (Long) -> Unit) {
+    val loans by viewModel.loansWithDetails.collectAsState()
+    val mine = loans.filter { it.loan.contactId == summary.contact.id }
     var showEdit by remember { mutableStateOf(false) }
-    var showDisable by remember { mutableStateOf(false) }
+    var showAddLoan by remember { mutableStateOf(false) }
+    var confirmDisable by remember { mutableStateOf(false) }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回") }
-                Text(
-                    contactSummary.contact.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+    FullScreen(onBack) {
+        Column(Modifier.fillMaxSize()) {
+            BackHeader(summary.contact.name, onBack) {
                 IconButton(onClick = { showEdit = true }) { Icon(Icons.Default.Edit, contentDescription = "編輯對象") }
-                IconButton(onClick = { showDisable = true }) {
-                    Icon(Icons.Default.Delete, contentDescription = "停用對象", tint = MaterialTheme.colorScheme.error)
-                }
+                IconButton(onClick = { confirmDisable = true }) { Icon(Icons.Default.Delete, contentDescription = "停用對象") }
             }
-        }
-    ) { paddingValues ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(paddingValues),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            item { ContactSummaryCard(summary = contactSummary, onClick = {}) }
-            item { SectionTitle("借貸紀錄", modifier = Modifier.padding(top = 8.dp)) }
-            if (contactLoans.isEmpty()) {
-                item { EmptyState("此對象尚無借貸紀錄") }
-            } else {
-                items(contactLoans, key = { it.loan.id }) { detail ->
-                    LoanCard(loanDetail = detail, onClick = { onLoanClick(detail) })
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = 8.dp, bottom = 16.dp)) {
+                item {
+                    Group(Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Stat("欠我", formatMoney(summary.outstandingLend), Modifier.weight(1f))
+                            Stat("我欠", formatMoney(summary.outstandingBorrow), Modifier.weight(1f))
+                        }
+                        if (summary.contact.phone.isNotBlank()) { RowDivider(16); FactRow("電話", summary.contact.phone) }
+                        if (summary.contact.note.isNotBlank()) { RowDivider(16); FactRow("備註", summary.contact.note) }
+                    }
                 }
+                item { SectionTitle("借貸紀錄", Modifier.padding(start = 4.dp, top = 16.dp, bottom = 4.dp)) }
+                if (mine.isEmpty()) item { Group(Modifier.fillMaxWidth()) { EmptyState(Icons.Default.Handshake, "還沒有借貸紀錄") } }
+                loanSections(mine, showType = true, onOpen = onOpenLoan)
             }
+            PrimaryButton(
+                "新增借貸", { showAddLoan = true },
+                Modifier.fillMaxWidth().padding(horizontal = ScreenPadding).padding(top = 8.dp, bottom = 16.dp)
+            )
         }
-    }
-
-    if (showEdit) {
-        ContactManagementDialog(contact = contactSummary.contact, viewModel = viewModel, onDismiss = { showEdit = false })
-    }
-    if (showDisable) {
-        ConfirmDialog(
-            title = "停用借貸對象",
-            message = "停用後歷史紀錄仍會保留，但無法再新增此對象的借貸。確定嗎？",
-            confirmText = "停用",
-            onConfirm = {
-                viewModel.deleteContact(contactSummary.contact.id)
-                onBack()
-            },
-            onDismiss = { showDisable = false }
-        )
+        if (showEdit) ContactFormPage(summary.contact, viewModel, { showEdit = false })
+        if (showAddLoan) AddLoanPage(viewModel, LoanType.LEND, summary.contact.id) { showAddLoan = false }
+        if (confirmDisable) {
+            ConfirmDialog(
+                "停用對象", "過去的借貸紀錄會保留，但不能再對「${summary.contact.name}」新增借貸。", "停用",
+                onConfirm = { viewModel.deleteContact(summary.contact.id); onBack() }, onDismiss = { confirmDisable = false }
+            )
+        }
     }
 }
 
 @Composable
-fun AddLoanDialog(
-    viewModel: MainViewModel,
-    contactSummaries: List<ContactSummary>,
-    initialType: LoanType = LoanType.LEND,
-    onDismiss: () -> Unit
-) {
-    var selectedType by remember { mutableStateOf(initialType) }
-    var selectedContactId by remember { mutableStateOf<Long?>(null) }
-    var newContactName by remember { mutableStateOf("") } // 剛新增、清單尚未更新時的暫時顯示名稱
+private fun AddLoanPage(viewModel: MainViewModel, initialType: LoanType, initialContactId: Long?, onClose: () -> Unit) {
+    val contacts by viewModel.contactSummaries.collectAsState()
+    val accounts by viewModel.accounts.collectAsState()
+
+    var type by remember { mutableStateOf(initialType) }
+    var contactId by remember { mutableStateOf(initialContactId) }
+    var amount by remember { mutableStateOf("") }
+    var accountId by remember { mutableStateOf<Long?>(null) }
+    val today = remember { LocalDate.now() }
+    var date by remember { mutableStateOf(today) }
+    var due by remember { mutableStateOf<LocalDate?>(null) }
+    var note by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
     var showAddContact by remember { mutableStateOf(false) }
-    var amountText by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var isSaving by remember { mutableStateOf(false) }
+    val account = accounts.find { it.id == accountId } ?: accounts.firstOrNull()
 
-    val accounts by viewModel.accounts.collectAsState()
-    var selectedAccountId by remember { mutableStateOf<Long?>(null) }
-    val selectedAccount = accounts.find { it.id == selectedAccountId } ?: accounts.firstOrNull()
-
-    var dateMillis by remember { mutableStateOf(todayNoonMillis()) }
-    var dueDateMillis by remember { mutableStateOf<Long?>(null) }
-
-    val contactName = contactSummaries.find { it.contact.id == selectedContactId }?.contact?.name ?: newContactName
-
-    AlertDialog(
-        onDismissRequest = { if (!isSaving) onDismiss() },
-        title = { Text("新增借貸") },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.verticalScroll(rememberScrollState())
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = selectedType == LoanType.LEND,
-                        onClick = { selectedType = LoanType.LEND },
-                        label = { Text("借出") }
-                    )
-                    FilterChip(
-                        selected = selectedType == LoanType.BORROW,
-                        onClick = { selectedType = LoanType.BORROW },
-                        label = { Text("借入") }
-                    )
-                }
-
-                DropdownField(
-                    label = "對象",
-                    selectedText = contactName,
-                    items = contactSummaries,
-                    itemText = { it.contact.name + if (it.contact.phone.isNotBlank()) " (${it.contact.phone})" else "" },
-                    onSelect = {
-                        selectedContactId = it.contact.id
-                        newContactName = it.contact.name
-                        errorMessage = null
-                    },
-                    isError = errorMessage == "請選擇對象",
-                    extraLabel = "＋ 新增對象",
-                    onExtra = { showAddContact = true }
-                )
-
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { v -> if (v.length <= 12 && v.all { it.isDigit() }) amountText = v },
-                    label = { Text("金額 (TWD)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-
-                DropdownField(
-                    label = if (selectedType == LoanType.LEND) "從哪個帳戶借出" else "存入哪個帳戶",
-                    selectedText = selectedAccount?.name ?: "",
-                    items = accounts,
-                    itemText = { it.name },
-                    onSelect = { selectedAccountId = it.id },
-                    isError = selectedAccount == null
-                )
-
-                DatePickerField(label = "借貸日期", millis = dateMillis, placeholder = "選擇日期", onPick = { dateMillis = it })
-                DatePickerField(
-                    label = "預計還款日 (選填)",
-                    millis = dueDateMillis,
-                    placeholder = "未設定",
-                    onPick = { dueDateMillis = it },
-                    onClear = { dueDateMillis = null }
-                )
-
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("備註 (選填)") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (errorMessage != null) {
-                    Text(errorMessage!!, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = !isSaving,
-                onClick = {
-                    val amount = amountText.toLongOrNull() ?: 0L
-                    val acc = selectedAccount
-                    val due = dueDateMillis
-                    when {
-                        selectedContactId == null -> errorMessage = "請選擇對象"
-                        amount <= 0 -> errorMessage = "金額必須大於 0"
-                        acc == null -> errorMessage = "請選擇帳戶"
-                        due != null && due < dateMillis -> errorMessage = "預計還款日不可早於借貸日期"
-                        else -> {
-                            errorMessage = null
-                            isSaving = true
-                            viewModel.addLoan(
-                                contactName = contactName,
-                                type = selectedType,
-                                amount = amount,
-                                dateMillis = dateMillis,
-                                dueDateMillis = due,
-                                accountId = acc.id,
-                                note = note.trim(),
-                                contactId = selectedContactId,
-                                onSuccess = onDismiss,
-                                onError = { err ->
-                                    isSaving = false
-                                    errorMessage = err
-                                }
-                            )
-                        }
-                    }
-                }
-            ) { Text(if (isSaving) "儲存中..." else "儲存") }
-        },
-        dismissButton = { TextButton(enabled = !isSaving, onClick = onDismiss) { Text("取消") } }
-    )
-
-    if (showAddContact) {
-        ContactManagementDialog(
-            contact = null,
-            viewModel = viewModel,
-            onDismiss = { showAddContact = false },
-            onSaveSuccess = { id, name ->
-                selectedContactId = id
-                newContactName = name
-                errorMessage = null
-            }
+    fun save() {
+        val value = amount.toLongOrNull() ?: 0L
+        val dueDate = due
+        error = when {
+            value <= 0 -> "請輸入金額"
+            contactId == null -> "請選擇對象"
+            account == null -> "請先到設定新增帳戶"
+            dueDate != null && dueDate < date -> "還款日不能早於借貸日期"
+            else -> null
+        }
+        if (error != null || account == null) return
+        saving = true
+        viewModel.addLoan(
+            contactName = contacts.find { it.contact.id == contactId }?.contact?.name ?: "",
+            type = type, amount = value,
+            dateMillis = date.toNoonMillis(), dueDateMillis = dueDate?.toNoonMillis(),
+            accountId = account.id, note = note.trim(), contactId = contactId,
+            onSuccess = onClose,
+            onError = { saving = false; error = it }
         )
+    }
+
+    FormPage("新增借貸", "儲存", onClose, ::save, saving, error = error) {
+        Segmented(LoanType.entries.map { it to it.label }, type, { type = it })
+        AmountInput(amount, { amount = it; error = null })
+        FormSection(if (type == LoanType.LEND) "借給誰" else "向誰借") {
+            ChoiceChips(contacts, { it.contact.name }, { it.contact.id == contactId }, { contactId = it.contact.id; error = null }) {
+                ChoiceChip("新增對象", false, { showAddContact = true }, Icons.Default.Add)
+            }
+        }
+        FormSection(if (type == LoanType.LEND) "從哪個帳戶借出" else "存入哪個帳戶") {
+            ChoiceChips(accounts, { it.name }, { it.id == account?.id }, { accountId = it.id }, icon = { accountIcon(it.type) })
+        }
+        FormSection("借貸日期") {
+            DateChips(date, { if (it != null) date = it; error = null }, listOf("今天" to today, "昨天" to today.minusDays(1)))
+        }
+        FormSection("預計還款日") {
+            DateChips(due, { due = it; error = null }, listOf("一週後" to date.plusWeeks(1), "一個月後" to date.plusMonths(1)), allowNone = true)
+        }
+        FormSection("備註") { InputField(note, { note = it }, "選填") }
+        if (showAddContact) ContactFormPage(null, viewModel, { showAddContact = false }) { contactId = it; error = null }
     }
 }
 
 @Composable
-fun AddRepaymentDialog(loanWithDetails: LoanWithDetails, viewModel: MainViewModel, onDismiss: () -> Unit) {
-    var amountText by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var isSaving by remember { mutableStateOf(false) }
-
+private fun RepaymentPage(loan: LoanWithDetails, viewModel: MainViewModel, onClose: () -> Unit) {
     val accounts by viewModel.accounts.collectAsState()
-    var selectedAccountId by remember { mutableStateOf<Long?>(null) }
-    val selectedAccount = accounts.find { it.id == selectedAccountId }
-        ?: accounts.find { it.id == loanWithDetails.loan.accountId }
-        ?: accounts.firstOrNull()
-    var dateMillis by remember { mutableStateOf(todayNoonMillis()) }
+    var amount by remember { mutableStateOf("") }
+    var accountId by remember { mutableStateOf(loan.loan.accountId) }
+    val today = remember { LocalDate.now() }
+    var date by remember { mutableStateOf(today) }
+    var note by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val account = accounts.find { it.id == accountId } ?: accounts.firstOrNull()
 
-    AlertDialog(
-        onDismissRequest = { if (!isSaving) onDismiss() },
-        title = { Text("新增還款") },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.verticalScroll(rememberScrollState())
-            ) {
-                Text(
-                    "剩餘尚未歸還 ${formatMoney(loanWithDetails.remainingAmount)}",
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.error
-                )
+    fun save() {
+        val value = amount.toLongOrNull() ?: 0L
+        error = when {
+            value <= 0 -> "請輸入金額"
+            value > loan.remainingAmount -> "最多只能還 ${formatMoney(loan.remainingAmount)}"
+            account == null -> "請先到設定新增帳戶"
+            else -> null
+        }
+        if (error != null || account == null) return
+        saving = true
+        viewModel.addLoanRepayment(
+            loanId = loan.loan.id, amount = value, dateMillis = date.toNoonMillis(),
+            accountId = account.id, note = note.trim(),
+            onSuccess = onClose,
+            onError = { saving = false; error = it }
+        )
+    }
 
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { v ->
-                        if (v.length <= 12 && v.all { it.isDigit() }) {
-                            amountText = v
-                            errorMessage = null
-                        }
-                    },
-                    label = { Text("還款金額 (TWD)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    isError = errorMessage != null
-                )
-
-                TextButton(onClick = { amountText = loanWithDetails.remainingAmount.toString() }) { Text("全額還清") }
-
-                DropdownField(
-                    label = "資金流向帳戶",
-                    selectedText = selectedAccount?.name ?: "",
-                    items = accounts,
-                    itemText = { it.name },
-                    onSelect = { selectedAccountId = it.id },
-                    isError = selectedAccount == null
-                )
-
-                DatePickerField(label = "還款日期", millis = dateMillis, placeholder = "選擇日期", onPick = { dateMillis = it })
-
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("備註 (選填)") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (errorMessage != null) {
-                    Text(errorMessage!!, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = !isSaving,
-                onClick = {
-                    val amount = amountText.toLongOrNull() ?: 0L
-                    val acc = selectedAccount
-                    when {
-                        amount <= 0 -> errorMessage = "還款金額必須大於 0"
-                        acc == null -> errorMessage = "請選擇帳戶"
-                        amount > loanWithDetails.remainingAmount ->
-                            errorMessage = "還款金額不能超過剩餘欠款 (${formatMoney(loanWithDetails.remainingAmount)})"
-                        else -> {
-                            errorMessage = null
-                            isSaving = true
-                            viewModel.addLoanRepayment(
-                                loanId = loanWithDetails.loan.id,
-                                amount = amount,
-                                dateMillis = dateMillis,
-                                accountId = acc.id,
-                                note = note.trim(),
-                                onSuccess = onDismiss,
-                                onError = { err ->
-                                    isSaving = false
-                                    errorMessage = err
-                                }
-                            )
-                        }
-                    }
-                }
-            ) { Text(if (isSaving) "儲存中..." else "確認還款") }
-        },
-        dismissButton = { TextButton(enabled = !isSaving, onClick = onDismiss) { Text("取消") } }
-    )
+    val isLend = loan.loan.type == LoanType.LEND
+    FormPage(if (isLend) "收到還款" else "還款", "儲存", onClose, ::save, saving, error = error) {
+        AmountInput(amount, { amount = it; error = null }, label = "剩餘 ${formatMoney(loan.remainingAmount)}") {
+            ChoiceChip("全部還清", amount == loan.remainingAmount.toString(), { amount = loan.remainingAmount.toString(); error = null })
+        }
+        FormSection(if (isLend) "存入哪個帳戶" else "從哪個帳戶付") {
+            ChoiceChips(accounts, { it.name }, { it.id == account?.id }, { accountId = it.id }, icon = { accountIcon(it.type) })
+        }
+        FormSection("還款日期") {
+            DateChips(date, { if (it != null) date = it }, listOf("今天" to today, "昨天" to today.minusDays(1)))
+        }
+        FormSection("備註") { InputField(note, { note = it }, "選填") }
+    }
 }
 
 @Composable
-fun ContactManagementDialog(
-    contact: ContactEntity?,
-    viewModel: MainViewModel,
-    onDismiss: () -> Unit,
-    onSaveSuccess: ((Long, String) -> Unit)? = null
-) {
+private fun ContactFormPage(contact: ContactEntity?, viewModel: MainViewModel, onClose: () -> Unit, onSaved: (Long) -> Unit = {}) {
     var name by remember { mutableStateOf(contact?.name ?: "") }
     var phone by remember { mutableStateOf(contact?.phone ?: "") }
     var note by remember { mutableStateOf(contact?.note ?: "") }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var isSaving by remember { mutableStateOf(false) }
-    val isNew = contact == null || contact.id == 0L
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
 
-    AlertDialog(
-        onDismissRequest = { if (!isSaving) onDismiss() },
-        title = { Text(if (isNew) "新增對象" else "編輯對象") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it; errorMessage = null },
-                    label = { Text("姓名 (必填)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    isError = errorMessage != null
-                )
-                OutlinedTextField(
-                    value = phone,
-                    onValueChange = { phone = it },
-                    label = { Text("電話 (選填)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("備註 (選填)") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (errorMessage != null) {
-                    Text(errorMessage!!, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = !isSaving,
-                onClick = {
-                    val cleanName = name.trim()
-                    if (cleanName.isBlank()) {
-                        errorMessage = "姓名不能為空"
-                    } else {
-                        errorMessage = null
-                        isSaving = true
-                        if (isNew) {
-                            viewModel.addContact(cleanName, phone.trim(), note.trim(), onSuccess = { id ->
-                                onSaveSuccess?.invoke(id, cleanName)
-                                onDismiss()
-                            }, onError = { err ->
-                                isSaving = false
-                                errorMessage = err
-                            })
-                        } else {
-                            viewModel.updateContact(
-                                contact!!.copy(name = cleanName, phone = phone.trim(), note = note.trim()),
-                                onSuccess = {
-                                    onSaveSuccess?.invoke(contact.id, cleanName)
-                                    onDismiss()
-                                },
-                                onError = { err ->
-                                    isSaving = false
-                                    errorMessage = err
-                                }
-                            )
-                        }
-                    }
-                }
-            ) { Text(if (isSaving) "儲存中..." else "儲存") }
-        },
-        dismissButton = { TextButton(enabled = !isSaving, onClick = onDismiss) { Text("取消") } }
-    )
+    fun save() {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) {
+            error = "請輸入姓名"
+            return
+        }
+        saving = true
+        val onError: (String) -> Unit = { saving = false; error = it }
+        if (contact == null) {
+            viewModel.addContact(cleanName, phone.trim(), note.trim(), onSuccess = { onSaved(it); onClose() }, onError = onError)
+        } else {
+            viewModel.updateContact(
+                contact.copy(name = cleanName, phone = phone.trim(), note = note.trim()),
+                onSuccess = { onSaved(contact.id); onClose() }, onError = onError
+            )
+        }
+    }
+
+    FormPage(if (contact == null) "新增對象" else "編輯對象", "儲存", onClose, ::save, saving, error = error) {
+        FormSection("姓名") { InputField(name, { name = it; error = null }, "例如：小明") }
+        FormSection("電話") { InputField(phone, { phone = it }, "選填", keyboardType = KeyboardType.Phone) }
+        FormSection("備註") { InputField(note, { note = it }, "選填") }
+    }
 }

@@ -352,7 +352,6 @@ class MainViewModel @JvmOverloads constructor(
                     )
                 )
                 kotlinx.coroutines.withContext(Dispatchers.Main) {
-                    _uiMessage.value = "新增交易成功"
                     onSuccess()
                 }
             } catch (e: Exception) {
@@ -383,7 +382,6 @@ class MainViewModel @JvmOverloads constructor(
             try {
                 DatabaseInitializer.ensureInitialized(db)
                 val id = repository.addContact(name, phone, note)
-                _uiMessage.value = "新增對象成功"
                 kotlinx.coroutines.withContext(Dispatchers.Main) { onSuccess?.invoke(id) }
             } catch (e: Exception) {
                 _uiMessage.value = "新增對象失敗: ${e.message}"
@@ -397,7 +395,6 @@ class MainViewModel @JvmOverloads constructor(
             try {
                 DatabaseInitializer.ensureInitialized(db)
                 repository.updateContact(contact)
-                _uiMessage.value = "更新對象成功"
                 kotlinx.coroutines.withContext(Dispatchers.Main) { onSuccess?.invoke() }
             } catch (e: Exception) {
                 _uiMessage.value = "更新對象失敗: ${e.message}"
@@ -439,7 +436,6 @@ class MainViewModel @JvmOverloads constructor(
                     note = note,
                     contactId = contactId
                 )
-                _uiMessage.value = "新增借貸紀錄成功"
                 kotlinx.coroutines.withContext(Dispatchers.Main) { onSuccess() }
             } catch (e: Exception) {
                 _uiMessage.value = "新增失敗: ${e.message}"
@@ -464,7 +460,6 @@ class MainViewModel @JvmOverloads constructor(
                 DatabaseInitializer.ensureInitialized(db)
                 val result = repository.addRepayment(loanId, amount, dateMillis, accountId, note)
                 if (result.isSuccess) {
-                    _uiMessage.value = "新增還款成功"
                     kotlinx.coroutines.withContext(Dispatchers.Main) { onSuccess() }
                 } else {
                     _uiMessage.value = result.exceptionOrNull()?.message ?: "還款失敗"
@@ -730,7 +725,6 @@ class MainViewModel @JvmOverloads constructor(
             try {
                 repository.insertAccount(AccountEntity(name = cleanName, type = type, initialBalance = initialBalance))
                 _accountSaveState.value = AccountSaveUiState.Success
-                _uiMessage.value = "新增帳戶成功"
             } catch (e: Exception) {
                 val errorMsg = e.message ?: "新增帳戶失敗"
                 _accountSaveState.value = AccountSaveUiState.Error(errorMsg)
@@ -743,7 +737,6 @@ class MainViewModel @JvmOverloads constructor(
         viewModelScope.launch(Dispatchers.IO) {
             DatabaseInitializer.ensureInitialized(db)
             repository.insertCategory(CategoryEntity(name = name, type = type))
-            _uiMessage.value = "新增分類成功"
         }
     }
 

@@ -1,26 +1,19 @@
 package com.moneytracker.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,172 +25,128 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.moneytracker.app.data.model.TransactionType
-import com.moneytracker.app.ui.components.AppCard
+import com.moneytracker.app.data.entity.TransactionEntity
+import com.moneytracker.app.ui.components.ColumnGap
 import com.moneytracker.app.ui.components.EmptyState
-import com.moneytracker.app.ui.components.LabeledValue
-import com.moneytracker.app.ui.components.ListBottomPadding
+import com.moneytracker.app.ui.components.FitText
+import com.moneytracker.app.ui.components.Group
+import com.moneytracker.app.ui.components.HeroAmount
+import com.moneytracker.app.ui.components.IconTile
+import com.moneytracker.app.ui.components.ListSpacing
+import com.moneytracker.app.ui.components.RowDivider
 import com.moneytracker.app.ui.components.ScreenHeader
+import com.moneytracker.app.ui.components.ScreenPadding
 import com.moneytracker.app.ui.components.SectionTitle
-import com.moneytracker.app.ui.components.TransactionRow
+import com.moneytracker.app.ui.components.Stat
+import com.moneytracker.app.ui.components.accountIcon
 import com.moneytracker.app.ui.components.formatMoney
+import com.moneytracker.app.ui.components.isOverdue
+import com.moneytracker.app.ui.components.relativeDay
+import com.moneytracker.app.ui.components.toLocalDate
+import com.moneytracker.app.ui.theme.money
 import com.moneytracker.app.ui.viewmodel.MainViewModel
-import java.text.DecimalFormat
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-
-fun Long.toFormattedString(): String = DecimalFormat("#,###").format(this)
 
 @Composable
-fun HomeScreen(viewModel: MainViewModel) {
-    val monthlyIncome by viewModel.monthlyIncome.collectAsState()
-    val monthlyExpense by viewModel.monthlyExpense.collectAsState()
-    val totalAccountBalance by viewModel.totalAccountBalance.collectAsState()
-    val outstandingLend by viewModel.outstandingLendTotal.collectAsState()
-    val outstandingBorrow by viewModel.outstandingBorrowTotal.collectAsState()
+fun HomeScreen(viewModel: MainViewModel, onOpenTransactions: () -> Unit, onOpenLoans: () -> Unit) {
+    val income by viewModel.monthlyIncome.collectAsState()
+    val expense by viewModel.monthlyExpense.collectAsState()
+    val total by viewModel.totalAccountBalance.collectAsState()
+    val accounts by viewModel.accountsWithBalance.collectAsState()
+    val lend by viewModel.outstandingLendTotal.collectAsState()
+    val borrow by viewModel.outstandingBorrowTotal.collectAsState()
     val transactions by viewModel.transactions.collectAsState()
-    val loansWithDetails by viewModel.loansWithDetails.collectAsState()
+    val loans by viewModel.loansWithDetails.collectAsState()
     val categories by viewModel.categories.collectAsState()
 
-    val dateFormat = remember { SimpleDateFormat("MM/dd HH:mm", Locale.TAIWAN) }
-    var showAddDialog by remember { mutableStateOf(false) }
+    var showAdd by remember { mutableStateOf(false) }
+    var opened by remember { mutableStateOf<TransactionEntity?>(null) }
+    val overdue = loans.count { it.isOverdue() }
 
-    val overdueLoans = loansWithDetails.filter {
-        val dueDate = it.loan.dueDateMillis
-        dueDate != null && dueDate < System.currentTimeMillis() && it.remainingAmount > 0
-    }
-    val net = monthlyIncome - monthlyExpense
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = ListBottomPadding),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item { ScreenHeader("首頁") }
-
-            // 資產總覽
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("首頁", "記一筆") { showAdd = true }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = ListSpacing) {
             item {
-                AppCard(containerColor = MaterialTheme.colorScheme.primaryContainer, borderColor = MaterialTheme.colorScheme.primaryContainer) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Text("帳戶總餘額", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text(
-                            formatMoney(totalAccountBalance),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                val ink = MaterialTheme.money.onAccent
+                Group(Modifier.padding(horizontal = ScreenPadding).fillMaxWidth(), color = MaterialTheme.money.accent) {
+                    Column(Modifier.padding(20.dp)) {
+                        Text("總資產", style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.75f))
+                        HeroAmount(total, color = ink)
+                        ColumnGap(18)
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Stat("本月收入", formatMoney(income), Modifier.weight(1f), ink, ink.copy(alpha = 0.75f))
+                            Stat("本月支出", formatMoney(expense), Modifier.weight(1f), ink, ink.copy(alpha = 0.75f))
+                        }
                     }
                 }
             }
 
-            // 本月收支
             item {
-                AppCard {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text("本月收支", style = MaterialTheme.typography.titleMedium)
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LabeledValue("收入", formatMoney(monthlyIncome), Modifier.weight(1f), MaterialTheme.colorScheme.primary)
-                            LabeledValue("支出", formatMoney(monthlyExpense), Modifier.weight(1f), MaterialTheme.colorScheme.error, TextAlign.Center)
-                            LabeledValue(
-                                "結餘", formatMoney(net), Modifier.weight(1f),
-                                if (net >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                                TextAlign.End
+                LazyRow(contentPadding = PaddingValues(horizontal = ScreenPadding), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(accounts, key = { it.account.id }) { item ->
+                        Group(Modifier.width(148.dp)) {
+                            Column(Modifier.padding(14.dp)) {
+                                IconTile(accountIcon(item.account.type))
+                                ColumnGap(12)
+                                Text(
+                                    item.account.name, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                                FitText(
+                                    formatMoney(item.currentBalance), MaterialTheme.typography.titleMedium,
+                                    color = if (item.currentBalance < 0) MaterialTheme.money.expense else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Group(Modifier.padding(horizontal = ScreenPadding).fillMaxWidth(), onClick = onOpenLoans) {
+                    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Stat("別人欠我", formatMoney(lend), Modifier.weight(1f))
+                        Stat("我欠別人", formatMoney(borrow), Modifier.weight(1f))
+                    }
+                    if (overdue > 0) {
+                        RowDivider(16)
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                            Text(
+                                "$overdue 筆借貸已逾期", style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 8.dp)
                             )
                         }
                     }
                 }
             }
 
-            // 借貸
             item {
-                AppCard {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text("借貸概況", style = MaterialTheme.typography.titleMedium)
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LabeledValue("待收回 (借出)", formatMoney(outstandingLend), Modifier.weight(1f))
-                            LabeledValue("待償還 (借入)", formatMoney(outstandingBorrow), Modifier.weight(1f), align = TextAlign.End)
-                        }
-                    }
-                }
+                SectionTitle(
+                    "最近交易", Modifier.padding(horizontal = ScreenPadding).padding(top = 4.dp),
+                    actionText = if (transactions.isNotEmpty()) "查看全部" else null, onAction = onOpenTransactions
+                )
             }
-
-            if (overdueLoans.isNotEmpty()) {
-                item {
-                    AppCard(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        borderColor = MaterialTheme.colorScheme.errorContainer
-                    ) {
-                        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text("借貸逾期提醒", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onErrorContainer)
-                                Text(
-                                    "有 ${overdueLoans.size} 筆借貸已超過預計還款日",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            item { SectionTitle("最近交易", modifier = Modifier.padding(top = 4.dp)) }
-
-            if (transactions.isEmpty()) {
-                item { EmptyState("尚無交易紀錄") }
-            } else {
-                item {
-                    AppCard {
-                        Column {
-                            val recent = transactions.take(10)
-                            recent.forEachIndexed { index, tx ->
-                                val color = when (tx.type) {
-                                    TransactionType.INCOME -> MaterialTheme.colorScheme.primary
-                                    TransactionType.EXPENSE -> MaterialTheme.colorScheme.error
-                                    TransactionType.TRANSFER -> MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                                val icon = when (tx.type) {
-                                    TransactionType.INCOME -> Icons.Default.ArrowUpward
-                                    TransactionType.EXPENSE -> Icons.Default.ArrowDownward
-                                    TransactionType.TRANSFER -> Icons.Default.SwapHoriz
-                                }
-                                val prefix = when (tx.type) {
-                                    TransactionType.INCOME -> "+"
-                                    TransactionType.EXPENSE -> "-"
-                                    TransactionType.TRANSFER -> ""
-                                }
-                                val categoryName = categories.find { it.id == tx.categoryId }?.name
-                                TransactionRow(
-                                    icon = icon,
-                                    title = tx.note.ifBlank { categoryName ?: tx.type.label },
-                                    subtitle = listOfNotNull(categoryName, dateFormat.format(Date(tx.dateMillis))).joinToString(" · "),
-                                    amountText = "$prefix${formatMoney(tx.amount)}",
-                                    amountColor = color
-                                )
-                                if (index < recent.lastIndex) HorizontalDivider(modifier = Modifier.padding(start = 64.dp))
-                            }
+            item {
+                Group(Modifier.padding(horizontal = ScreenPadding).fillMaxWidth()) {
+                    if (transactions.isEmpty()) {
+                        EmptyState(Icons.AutoMirrored.Filled.ReceiptLong, "還沒有交易", "點右上角「記一筆」開始")
+                    } else {
+                        val recent = transactions.take(6)
+                        recent.forEachIndexed { index, tx ->
+                            TransactionListRow(
+                                tx, categories.find { it.id == tx.categoryId }?.name,
+                                detail = relativeDay(tx.dateMillis.toLocalDate())
+                            ) { opened = tx }
+                            if (index < recent.lastIndex) RowDivider()
                         }
                     }
                 }
             }
         }
-
-        ExtendedFloatingActionButton(
-            onClick = { showAddDialog = true },
-            icon = { Icon(Icons.Default.Add, contentDescription = null) },
-            text = { Text("記一筆") },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
-        )
     }
 
-    if (showAddDialog) {
-        AddTransactionDialog(viewModel = viewModel, onDismiss = { showAddDialog = false })
-    }
+    if (showAdd) AddTransactionPage(viewModel) { showAdd = false }
+    opened?.let { TransactionDetailPage(it, viewModel) { opened = null } }
 }
